@@ -119,10 +119,12 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert latest.attributes["margin"] == 0
     assert latest.attributes["matter"] == "HE 280/2026 vp"
     assert (
-        latest.attributes["matter_url"] == "https://www.eduskunta.fi/valtiopaivaasiat/HE+280/2026"
+        latest.attributes["matter_url"]
+        == "https://www.eduskunta.fi/asiat-ja-aanestykset/valtiopaivaasiat/HE%20280%2F2026%20vp"
     )
     assert latest.attributes["groups"]["kok"]["majority"] == "yes"
     assert latest.attributes["recent"][0]["vote_id"] == "2026-133-40"
+    assert latest.attributes["recent"][0]["matter_url"].endswith("HE%20280%2F2026%20vp")
     assert hass.states.get("binary_sensor.eduskunta_close_vote").state == "on"
     assert hass.states.get("sensor.eduskunta_latest_vote_time").state.startswith("2026-12-15T08:31")
     # 12 seats, one absent.
@@ -151,6 +153,7 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert group.state == "Kansallisen kokoomuksen eduskuntaryhmä"
     assert group.attributes["electoral_district"] == "Savo-Karjalan vaalipiiri"
     assert [c["name"] for c in group.attributes["committees"]] == ["Valtiovarainvaliokunta"]
+    assert group.attributes["profile_url"].endswith("/kansanedustajat/1432")
 
 
 async def test_new_vote_fires_events(

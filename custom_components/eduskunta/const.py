@@ -9,6 +9,8 @@ DOMAIN: Final = "eduskunta"
 NAME: Final = "Eduskunta"
 
 API_BASE: Final = "https://api.eduskunta.fi/api/v1"
+MATTER_URL: Final = "https://www.eduskunta.fi/asiat-ja-aanestykset/valtiopaivaasiat/{}"
+MEMBER_URL: Final = "https://www.eduskunta.fi/kansanedustajat-ja-toimielimet/kansanedustajat/{}"
 ATTRIBUTION: Final = "Data: Eduskunta open data (api.eduskunta.fi)"
 
 CONF_MEMBERS: Final = "members"

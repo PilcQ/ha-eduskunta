@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -17,29 +18,31 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import BALLOTS
+from .const import BALLOTS, MATTER_URL, MEMBER_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
 from .model import MemberStats, VoteSummary, localized
 
-MATTER_URL = "https://www.eduskunta.fi/valtiopaivaasiat/{}"
 VOTE_API_URL = "https://api.eduskunta.fi/api/v1/taysistunnot/aanestykset/{}"
+
+
+def matter_url(vote: VoteSummary) -> str | None:
+    """Link to the matter's page on eduskunta.fi, e.g. HE 280/2026 vp."""
+    matter = vote.matter.get("fi")
+    return MATTER_URL.format(quote(matter, safe="")) if matter else None
 
 
 def vote_attributes(coordinator: EduskuntaCoordinator, vote: VoteSummary) -> dict[str, Any]:
     """Common attributes describing one vote."""
     lang = coordinator.language
     matter = localized(vote.matter, lang)
-    matter_fi = vote.matter.get("fi")
     return {
         "vote_id": vote.id,
         "title": localized(vote.title, lang),
         "item": localized(vote.item, lang),
         "stage": localized(vote.stage, lang),
         "matter": matter,
-        "matter_url": MATTER_URL.format(matter_fi.removesuffix(" vp").replace(" ", "+"))
-        if matter_fi
-        else None,
+        "matter_url": matter_url(vote),
         "start": vote.start,
         "session": vote.session_id,
         "api_url": VOTE_API_URL.format(vote.id),
@@ -89,6 +92,8 @@ def _latest_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> d
             {
                 "vote_id": v.id,
                 "title": localized(v.item, lang),
+                "matter": localized(v.matter, lang),
+                "matter_url": matter_url(v),
                 "result": v.result,
                 "start": v.start,
             }
@@ -263,7 +268,7 @@ def _profile_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
             default=None,
         ),
         "status": profile.get("edustajantoimenTila"),
-        "profile_url": f"https://www.eduskunta.fi/FI/kansanedustajat/Sivut/{person}.aspx",
+        "profile_url": MEMBER_URL.format(person),
     }
 
 

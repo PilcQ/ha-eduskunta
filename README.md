@@ -97,7 +97,7 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 type: custom:eduskunta-chamber-card
 ```
 
-The member card shows the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution and current committees. The chamber card shows the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution and current committees. The chamber card shows the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 
 ## Automation examples
 

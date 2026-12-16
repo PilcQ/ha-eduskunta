@@ -5,7 +5,7 @@ from __future__ import annotations
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import ATTRIBUTION, DOMAIN, NAME
+from .const import ATTRIBUTION, DOMAIN, MEMBER_URL, NAME
 from .coordinator import EduskuntaCoordinator
 
 CHAMBER = "chamber"
@@ -39,5 +39,5 @@ class EduskuntaEntity(CoordinatorEntity[EduskuntaCoordinator]):
                 manufacturer="Eduskunta – Riksdagen",
                 model="Kansanedustaja",
                 entry_type=DeviceEntryType.SERVICE,
-                configuration_url=f"https://www.eduskunta.fi/FI/kansanedustajat/Sivut/{person}.aspx",
+                configuration_url=MEMBER_URL.format(person),
             )
