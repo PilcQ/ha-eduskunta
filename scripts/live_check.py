@@ -14,8 +14,8 @@ import aiohttp
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from custom_components.eduskunta.api import EduskuntaClient  # noqa: E402
-from custom_components.eduskunta.model import newest_first, summarize  # noqa: E402
+from custom_components.eduskunta.api import EduskuntaClient
+from custom_components.eduskunta.model import newest_first, summarize
 
 
 async def main() -> None:
