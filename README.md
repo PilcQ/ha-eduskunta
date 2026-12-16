@@ -1,0 +1,182 @@
+# Eduskunta for Home Assistant
+
+[![Validate](https://github.com/PilcQ/ha-eduskunta/actions/workflows/validate.yml/badge.svg)](https://github.com/PilcQ/ha-eduskunta/actions/workflows/validate.yml)
+[![Tests](https://github.com/PilcQ/ha-eduskunta/actions/workflows/tests.yml/badge.svg)](https://github.com/PilcQ/ha-eduskunta/actions/workflows/tests.yml)
+[![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PilcQ&repository=ha-eduskunta&category=integration)
+[![Release](https://img.shields.io/github/v/release/PilcQ/ha-eduskunta)](https://github.com/PilcQ/ha-eduskunta/releases)
+[![License](https://img.shields.io/github/license/PilcQ/ha-eduskunta)](LICENSE)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.3%2B-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
+[![Installations](https://img.shields.io/badge/dynamic/json?color=41BDF5&logo=home-assistant&label=installations&query=%24.eduskunta.total&url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json)](https://analytics.home-assistant.io/)
+[![Last commit](https://img.shields.io/github/last-commit/PilcQ/ha-eduskunta)](https://github.com/PilcQ/ha-eduskunta/commits/main)
+[![Issues](https://img.shields.io/github/issues/PilcQ/ha-eduskunta)](https://github.com/PilcQ/ha-eduskunta/issues)
+[![Stars](https://img.shields.io/github/stars/PilcQ/ha-eduskunta?style=flat)](https://github.com/PilcQ/ha-eduskunta/stargazers)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-pilcq-FFDD00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/pilcq)
+
+Follow the members of the Parliament of Finland you care about, right in Home Assistant: how they voted in the latest plenary vote, whether they were there, how often they vote against their own parliamentary group, and the result of the latest vote in the whole chamber. Data comes from the Parliament's own [open data API](https://api.eduskunta.fi/), updated within minutes of each vote. No API key needed.
+
+> 🇫🇮 **Suomeksi:** Seuraa valitsemiasi kansanedustajia Home Assistantissa: miten he äänestivät viimeksi, olivatko paikalla, kuinka usein he äänestävät oman eduskuntaryhmänsä enemmistöä vastaan ja mikä oli koko salin viimeisimmän äänestyksen tulos. Tiedot tulevat Eduskunnan avoimen datan rajapinnasta lähes reaaliajassa. Käyttöliittymä on suomeksi, ruotsiksi ja englanniksi.
+
+## Features
+
+- **Pick any sitting MPs** in the setup dialog. Each one gets a device of their own.
+- **Latest vote per MP:** Yes / No / Blank / Absent, with the topic, the matter (for example *HE 280/2026 vp*), the result and the group's majority.
+- **Party-line deviations:** the share of votes in the last 12 months where the MP voted differently from the majority of their own parliamentary group, and the most recent such vote.
+- **Attendance:** for the last 12 months (compared with the chamber average) and for the whole electoral term, with the Yes / No / Blank / Absent distribution.
+- **Profile:** parliamentary group, electoral district, current committees, ministry, profession, contact details.
+- **Whole chamber:** latest vote result (for example `105–78`), its time, group majorities and the five votes before it, and the chamber's average attendance.
+- **Close vote** binary sensor that turns on when the Yes–No margin is under a threshold you choose (default 10).
+- **Events for automations:** `eduskunta_new_vote` for every new plenary vote and `eduskunta_member_vote` for each followed MP.
+- **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
+- **Languages:** Finnish, Swedish and English. Vote titles follow your Home Assistant language (Swedish or Finnish).
+
+## Installation
+
+### Marketplace (recommended)
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=PilcQ&repository=ha-eduskunta&category=integration)
+
+1. Click the button above, or open **Settings → Marketplace** and search for **Eduskunta**.
+2. Install it and restart Home Assistant.
+
+### Manual
+
+Copy `custom_components/eduskunta` into your Home Assistant `config/custom_components` folder and restart.
+
+## Configuration
+
+[![Add the integration to your Home Assistant.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=eduskunta)
+
+1. Go to **Settings → Devices & services → Add integration → Eduskunta**.
+2. Pick the members of parliament to follow (type to search). You can also pick none and use only the chamber sensors.
+3. Set the close vote threshold.
+
+Change the members later under **Configure**. On the first start the integration downloads the last 12 months of votes in the background (a few minutes); the 12-month sensors show `history_complete: false` until it's done. The history is kept on disk, so this happens only once.
+
+## Entities
+
+### Chamber (device "Eduskunta")
+
+| Entity | State | Main attributes |
+| --- | --- | --- |
+| Latest vote | `123–64` | `title`, `item`, `matter`, `matter_url`, `yes`, `no`, `blank`, `absent`, `margin`, `passed`, `groups`, `recent` |
+| Latest vote time | timestamp | |
+| Average attendance (12 months) | % | `votes` |
+| Close vote | on / off | `margin`, `threshold` |
+
+### Each followed member
+
+| Entity | State | Main attributes |
+| --- | --- | --- |
+| Latest vote | yes / no / blank / absent | `item`, `matter`, `result`, `group_majority`, `deviated` |
+| Present in latest vote | on / off | |
+| Voted against own group | on / off | `ballot`, `group_majority` |
+| Attendance (12 months) | % | `present`, `absent`, `chamber_average` |
+| Attendance (electoral term) | % | `yes_share`, `no_share`, `blank_share`, `absent_share`, `term_start` |
+| Party-line deviation (12 months) | % | `deviations`, `comparable_votes`, `last_deviation` |
+| Parliamentary group | group name | `electoral_district`, `committees`, `minister`, `profession`, `email`, `phone`, `profile_url` |
+
+**How deviations are counted:** for each vote, the group majority is the most common of Yes / No / Blank among the group's members who voted. A vote counts when the MP voted and the group had a clear majority (no tie, at least two members voting). Votes where the MP was absent are left out.
+
+Votes are checked every 10 minutes, profiles twice a day and the term statistics every 3 hours.
+
+## Dashboard cards
+
+The [Eduskunta cards](https://github.com/PilcQ/eduskunta-card) **come bundled with the integration** and are registered in your dashboards automatically. No separate install and no resource to add. Search the card picker for **Eduskunta**, or use:
+
+```yaml
+type: custom:eduskunta-member-card
+device_id: <the MP's device>   # optional, defaults to the first followed MP
+```
+
+```yaml
+type: custom:eduskunta-chamber-card
+```
+
+The member card shows the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution and current committees. The chamber card shows the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+
+## Automation examples
+
+Notify when a followed MP votes against their own group:
+
+```yaml
+alias: MP voted against their group
+triggers:
+  - trigger: event
+    event_type: eduskunta_member_vote
+    event_data:
+      deviated: true
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      title: "{{ trigger.event.data.member }} voted against their group"
+      message: >
+        {{ trigger.event.data.item }} ({{ trigger.event.data.matter }}):
+        voted {{ trigger.event.data.ballot }}, group {{ trigger.event.data.group_majority }}.
+```
+
+Watchdog for your own MP: notify when they miss a vote.
+
+```yaml
+alias: My MP missed a vote
+triggers:
+  - trigger: event
+    event_type: eduskunta_member_vote
+    event_data:
+      member_id: "1432"
+      present: false
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      message: "{{ trigger.event.data.member }} was absent: {{ trigger.event.data.item }}"
+```
+
+Colour a light by the latest ballot:
+
+```yaml
+alias: Latest ballot light
+triggers:
+  - trigger: state
+    entity_id: sensor.marko_kilpi_latest_vote
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.desk
+    data:
+      rgb_color: >
+        {{ {'yes': [46,125,50], 'no': [198,40,40], 'blank': [249,168,37]}
+           .get(trigger.to_state.state, [158,158,158]) }}
+```
+
+Notify about close votes:
+
+```yaml
+alias: Close vote in parliament
+triggers:
+  - trigger: event
+    event_type: eduskunta_new_vote
+    event_data:
+      close: true
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      message: "Close vote {{ trigger.event.data.result }}: {{ trigger.event.data.item }}"
+```
+
+Event data: `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`.
+
+## Roadmap
+
+Version 2 will add plenary speeches (count, latest topic and date), bills, budget motions and written questions per MP, and more whole-chamber views. See [docs/API.md](docs/API.md) for how the data is fetched.
+
+## Contributing
+
+Issues and pull requests are welcome.
+
+## Support
+
+If this integration helps you keep an eye on Parliament, you can support its development:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-pilcq-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/pilcq)
+
+- Questions and bugs: [GitHub issues](https://github.com/PilcQ/ha-eduskunta/issues)
+- Data: [Eduskunta open data API](https://api.eduskunta.fi/). This integration is not affiliated with the Parliament of Finland.

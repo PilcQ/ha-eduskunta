@@ -1,0 +1,329 @@
+"""Data update coordinator for the Eduskunta integration."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+import logging
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import EduskuntaClient, EduskuntaError
+from .const import (
+    ABSENT,
+    CONF_CLOSE_MARGIN,
+    CONF_MEMBERS,
+    DEFAULT_CLOSE_MARGIN,
+    DEFAULT_TERM_START,
+    DOMAIN,
+    EVENT_MEMBER_VOTE,
+    EVENT_NEW_VOTE,
+    LATEST_COUNT,
+    PAGE_SIZE,
+    PROFILE_INTERVAL,
+    STORAGE_VERSION,
+    TERM_STATS_INTERVAL,
+    UPDATE_INTERVAL,
+)
+from .model import (
+    MemberStats,
+    VoteSummary,
+    chamber_attendance,
+    localized,
+    member_stats,
+    newest_first,
+    summarize,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+type EduskuntaConfigEntry = ConfigEntry[EduskuntaCoordinator]
+
+# Statistics window for "last 12 months" sensors.
+WINDOW = timedelta(days=365)
+# Pause between backfill pages, to stay well inside the API's rate limit.
+BACKFILL_PAUSE = 2.0
+
+
+@dataclass(slots=True)
+class EduskuntaData:
+    """Everything the entities need."""
+
+    votes: list[VoteSummary] = field(default_factory=list)
+    profiles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    term_counts: dict[str, dict[str, int]] = field(default_factory=dict)
+    term_start: date = DEFAULT_TERM_START
+    backfill_done: bool = False
+    stats: dict[str, MemberStats] = field(default_factory=dict)
+    chamber_attendance: float | None = None
+
+    @property
+    def latest(self) -> VoteSummary | None:
+        return self.votes[0] if self.votes else None
+
+
+class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
+    """Poll the newest plenary votes and keep a 12-month history."""
+
+    config_entry: EduskuntaConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: EduskuntaConfigEntry) -> None:
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name=DOMAIN,
+            update_interval=UPDATE_INTERVAL,
+        )
+        self.client = EduskuntaClient(async_get_clientsession(hass))
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
+        )
+        self._votes: dict[str, VoteSummary] = {}
+        self._profiles: dict[str, dict[str, Any]] = {}
+        self._profiles_at: datetime | None = None
+        self._term_counts: dict[str, dict[str, int]] = {}
+        self._term_at: datetime | None = None
+        self._term_start: date = DEFAULT_TERM_START
+        self._loaded = False
+        self._backfill_done = False
+        self._backfill_task: asyncio.Task | None = None
+        self._announce = False
+
+    # --- configuration -------------------------------------------------------
+
+    @property
+    def members(self) -> list[str]:
+        return [str(m) for m in self.config_entry.options.get(CONF_MEMBERS, [])]
+
+    @property
+    def close_margin(self) -> int:
+        return int(self.config_entry.options.get(CONF_CLOSE_MARGIN, DEFAULT_CLOSE_MARGIN))
+
+    @property
+    def language(self) -> str:
+        return "sv" if (self.hass.config.language or "").startswith("sv") else "fi"
+
+    def member_name(self, person: str) -> str:
+        profile = self._profiles.get(person) or {}
+        first = profile.get("kutsumanimi") or profile.get("etunimet") or ""
+        last = profile.get("sukunimi") or ""
+        name = f"{first} {last}".strip()
+        return name or self.config_entry.data.get("names", {}).get(person) or person
+
+    # --- storage -------------------------------------------------------------
+
+    async def _async_load(self) -> None:
+        stored = await self._store.async_load() or {}
+        for raw in stored.get("votes", []):
+            try:
+                vote = VoteSummary.from_dict(raw)
+            except TypeError:
+                continue
+            self._votes[vote.id] = vote
+        self._backfill_done = bool(stored.get("backfill_done"))
+        if stored.get("term_start"):
+            self._term_start = date.fromisoformat(stored["term_start"])
+        # Announce new votes only when there is history to compare with.
+        self._announce = bool(self._votes)
+        self._loaded = True
+
+    def _schedule_save(self) -> None:
+        self._store.async_delay_save(self._data_to_store, 30)
+
+    def _data_to_store(self) -> dict[str, Any]:
+        return {
+            "votes": [v.to_dict() for v in self._votes.values()],
+            "backfill_done": self._backfill_done,
+            "term_start": self._term_start.isoformat(),
+        }
+
+    async def async_shutdown(self) -> None:
+        """Save the vote history right away when the entry unloads."""
+        await super().async_shutdown()
+        if self._loaded:
+            await self._store.async_save(self._data_to_store())
+
+    def _prune(self) -> None:
+        cutoff = dt_util.now() - WINDOW
+        newest = max(self._votes.values(), key=lambda v: v.start, default=None)
+        for vote_id, vote in list(self._votes.items()):
+            if vote is newest:
+                continue
+            try:
+                if vote.started < cutoff:
+                    del self._votes[vote_id]
+            except ValueError:
+                del self._votes[vote_id]
+
+    # --- updates -------------------------------------------------------------
+
+    async def _async_update_data(self) -> EduskuntaData:
+        if not self._loaded:
+            await self._async_load()
+        now = dt_util.now()
+        try:
+            new = await self._async_fetch_latest(now.year)
+            if self._profiles_at is None or now - self._profiles_at > PROFILE_INTERVAL:
+                await self._async_fetch_profiles()
+                self._profiles_at = now
+            missing = [m for m in self.members if m not in self._term_counts]
+            if missing or self._term_at is None or now - self._term_at > TERM_STATS_INTERVAL:
+                await self._async_fetch_term_counts(None if self._term_at is None else missing)
+                self._term_at = now
+        except EduskuntaError as err:
+            if not self._votes:
+                raise UpdateFailed(f"Eduskunta API unavailable: {err}") from err
+            _LOGGER.warning("Eduskunta API update failed, keeping old data: %s", err)
+            new = []
+
+        self._prune()
+        self._schedule_save()
+        if self._announce:
+            for vote in sorted(new, key=lambda v: v.start):
+                self._fire_events(vote)
+        self._announce = True
+
+        if not self._backfill_done and self._backfill_task is None:
+            self._backfill_task = self.config_entry.async_create_background_task(
+                self.hass, self._async_backfill(), f"{DOMAIN} backfill"
+            )
+        return self._snapshot()
+
+    def _snapshot(self) -> EduskuntaData:
+        votes = newest_first(self._votes.values())
+        majorities = {v.id: v.majority() for v in votes}
+        return EduskuntaData(
+            votes=votes,
+            profiles=dict(self._profiles),
+            term_counts=dict(self._term_counts),
+            term_start=self._term_start,
+            backfill_done=self._backfill_done,
+            stats={p: member_stats(votes, p, majorities) for p in self.members},
+            chamber_attendance=chamber_attendance(votes),
+        )
+
+    async def _async_fetch_latest(self, year: int) -> list[VoteSummary]:
+        raw, total = await self.client.async_votes(year=year, count=LATEST_COUNT)
+        if total < LATEST_COUNT:
+            older, _ = await self.client.async_votes(year=year - 1, count=LATEST_COUNT - total)
+            raw += older
+        return self._add(raw)
+
+    def _add(self, raw_votes: list[dict[str, Any]]) -> list[VoteSummary]:
+        added = []
+        for raw in raw_votes:
+            if not raw.get("id") or str(raw["id"]) in self._votes:
+                continue
+            vote = summarize(raw)
+            if not vote.start:
+                continue
+            self._votes[vote.id] = vote
+            added.append(vote)
+        return added
+
+    async def _async_fetch_profiles(self) -> None:
+        for person in self.members:
+            profile = await self.client.async_member(person)
+            if profile:
+                self._profiles[person] = profile
+        try:
+            if start := await self.client.async_term_start():
+                self._term_start = start
+        except EduskuntaError as err:
+            _LOGGER.debug("Electoral terms not available: %s", err)
+
+    async def _async_fetch_term_counts(self, only: list[str] | None) -> None:
+        for person in only if only is not None else self.members:
+            self._term_counts[person] = await self.client.async_ballot_counts(
+                person, self._term_start
+            )
+
+    async def _async_backfill(self) -> None:
+        """Download the last 12 months of votes once, page by page, in the background."""
+        cutoff = dt_util.now() - WINDOW
+        year = dt_util.now().year
+        try:
+            while year >= cutoff.year:
+                start = 0
+                while True:
+                    raw, total = await self.client.async_votes(
+                        year=year, start=start, count=PAGE_SIZE
+                    )
+                    added = self._add(raw)
+                    _LOGGER.debug("Backfill %s: %s/%s, %s new", year, start, total, len(added))
+                    start += PAGE_SIZE
+                    oldest = min((summarize_start(r) for r in raw), default=None)
+                    if not raw or start >= total or (oldest and oldest < cutoff):
+                        break
+                    await asyncio.sleep(BACKFILL_PAUSE)
+                year -= 1
+        except EduskuntaError as err:
+            _LOGGER.warning("Eduskunta history download paused, retrying later: %s", err)
+            self._backfill_task = None
+            return
+        self._backfill_done = True
+        self._prune()
+        self._schedule_save()
+        self.async_set_updated_data(self._snapshot())
+
+    # --- events --------------------------------------------------------------
+
+    def _fire_events(self, vote: VoteSummary) -> None:
+        if vote.cancelled:
+            return
+        lang = self.language
+        base = {
+            "vote_id": vote.id,
+            "title": localized(vote.title, lang),
+            "item": localized(vote.item, lang),
+            "matter": localized(vote.matter, lang),
+            "start": vote.start,
+        }
+        self.hass.bus.async_fire(
+            EVENT_NEW_VOTE,
+            {
+                **base,
+                "result": vote.result,
+                "yes": vote.yes,
+                "no": vote.no,
+                "blank": vote.blank,
+                "absent": vote.absent,
+                "margin": vote.margin,
+                "close": vote.margin < self.close_margin,
+                "passed": vote.passed,
+            },
+        )
+        majority = vote.majority()
+        for person in self.members:
+            ballot = vote.ballots.get(person)
+            if ballot is None:
+                continue
+            group = vote.groups.get(person)
+            self.hass.bus.async_fire(
+                EVENT_MEMBER_VOTE,
+                {
+                    **base,
+                    "member_id": person,
+                    "member": self.member_name(person),
+                    "ballot": ballot,
+                    "present": ballot != ABSENT,
+                    "group": group,
+                    "group_majority": majority.get(group) if group else None,
+                    "deviated": vote.deviated(person, majority) or False,
+                },
+            )
+
+
+def summarize_start(raw: dict[str, Any]) -> datetime | None:
+    try:
+        return datetime.fromisoformat(raw.get("aanestysalkuaika") or "")
+    except ValueError:
+        return None

@@ -1,0 +1,41 @@
+"""Constants for the Eduskunta integration."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+from typing import Final
+
+DOMAIN: Final = "eduskunta"
+NAME: Final = "Eduskunta"
+
+API_BASE: Final = "https://api.eduskunta.fi/api/v1"
+ATTRIBUTION: Final = "Data: Eduskunta open data (api.eduskunta.fi)"
+
+CONF_MEMBERS: Final = "members"
+CONF_CLOSE_MARGIN: Final = "close_margin"
+DEFAULT_CLOSE_MARGIN: Final = 10
+
+# Current electoral term. Updated from reference data at runtime; this is the fallback.
+DEFAULT_TERM_START: Final = date(2023, 4, 5)
+
+UPDATE_INTERVAL: Final = timedelta(minutes=10)
+PROFILE_INTERVAL: Final = timedelta(hours=12)
+TERM_STATS_INTERVAL: Final = timedelta(hours=3)
+
+# Votes fetched per search page. A vote with all 199 MPs is ~75 kB.
+PAGE_SIZE: Final = 25
+# Newest votes checked on every update.
+LATEST_COUNT: Final = 25
+
+STORAGE_VERSION: Final = 1
+
+# Normalised ballot values. The API says "Jaa", "Ei", "Tyhjää" and "Poissa".
+YES: Final = "yes"
+NO: Final = "no"
+BLANK: Final = "blank"
+ABSENT: Final = "absent"
+BALLOTS: Final = (YES, NO, BLANK, ABSENT)
+API_BALLOT: Final = {YES: "Jaa", NO: "Ei", BLANK: "Tyhjää", ABSENT: "Poissa"}
+
+EVENT_NEW_VOTE: Final = "eduskunta_new_vote"
+EVENT_MEMBER_VOTE: Final = "eduskunta_member_vote"

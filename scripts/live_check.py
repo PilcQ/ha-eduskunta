@@ -1,0 +1,54 @@
+"""Check the real Eduskunta API still answers the way the integration expects.
+
+Run in CI (weekly and on pushes): python scripts/live_check.py
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date
+from pathlib import Path
+import sys
+
+import aiohttp
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from custom_components.eduskunta.api import EduskuntaClient  # noqa: E402
+from custom_components.eduskunta.model import newest_first, summarize  # noqa: E402
+
+
+async def main() -> None:
+    async with aiohttp.ClientSession() as session:
+        client = EduskuntaClient(session)
+        members = await client.async_active_members()
+        assert 195 <= len(members) <= 200, f"{len(members)} active members"
+        person = members[0]["id"]
+
+        profile = await client.async_member(person)
+        assert profile and profile.get("viimeisinEduskuntaryhma"), "member profile shape changed"
+
+        term = await client.async_term_start()
+        assert term and term <= date.today(), f"term start {term}"
+
+        year = date.today().year
+        raw, total = await client.async_votes(year=year, count=5)
+        if not raw:
+            raw, total = await client.async_votes(year=year - 1, count=5)
+        assert raw, "no votes found"
+        votes = newest_first(summarize(r) for r in raw)
+        latest = votes[0]
+        assert latest.total >= 190, f"latest vote has {latest.total} seats"
+        assert len(latest.ballots) >= 190, "per-member ballots missing"
+        assert latest.groups, "group abbreviations missing"
+        assert any(m is not None for m in latest.majority().values()), "no group majorities"
+
+        counts = await client.async_ballot_counts(person, term)
+        assert sum(counts.values()) > 0, f"no ballots counted for {person}: {counts}"
+
+        print(f"OK: {len(members)} members, {total} votes, latest {latest.id} {latest.result}")
+        print(f"Counts for {person} since {term}: {counts}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

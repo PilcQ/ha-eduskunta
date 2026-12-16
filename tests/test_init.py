@@ -1,0 +1,241 @@
+"""Integration tests: config flow, setup, sensors, events and the bundled card."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+    async_fire_time_changed,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
+
+from custom_components.eduskunta.const import (
+    API_BASE,
+    CONF_CLOSE_MARGIN,
+    CONF_MEMBERS,
+    DOMAIN,
+    EVENT_MEMBER_VOTE,
+    EVENT_NEW_VOTE,
+)
+
+from .conftest import (
+    REFERENCE_MEMBERS,
+    TERMS,
+    make_vote,
+    member_payload,
+    search_payload,
+)
+
+SEARCH = f"{API_BASE}/search"
+COUNT = f"{API_BASE}/search/count"
+
+BALLOTS = {"1432": "no", "1504": "yes", "1500": "yes", "970": "no", "971": "no", "1306": "yes"}
+OLDER = make_vote(
+    133,
+    40,
+    {**BALLOTS, "1432": "yes", "1306": "absent"},
+    when="2026-12-15T10:20:00.000+02:00",
+    item="Edellinen asia",
+)
+LATEST = make_vote(133, 41, BALLOTS)
+
+
+@pytest.fixture(autouse=True)
+def fast(monkeypatch) -> None:
+    monkeypatch.setattr("custom_components.eduskunta.coordinator.BACKFILL_PAUSE", 0)
+    monkeypatch.setattr("custom_components.eduskunta.api.RETRY_DELAY", 0)
+
+
+@pytest.fixture
+def frozen(freezer: FrozenDateTimeFactory, hass: HomeAssistant) -> FrozenDateTimeFactory:
+    freezer.move_to(datetime(2026, 12, 16, 9, 0, tzinfo=dt_util.UTC))
+    return freezer
+
+
+def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
+    aioclient_mock.post(SEARCH, json=search_payload(votes))
+    aioclient_mock.post(COUNT, json={"count": 10})
+    aioclient_mock.get(f"{API_BASE}/kansanedustajat/1432", json=member_payload("1432"))
+    aioclient_mock.get(f"{API_BASE}/reference-data/vaalikaudet", json=TERMS)
+    aioclient_mock.get(f"{API_BASE}/reference-data/kansanedustajat", json=REFERENCE_MEMBERS)
+
+
+async def _setup(hass: HomeAssistant, members: list[str] | None = None) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Eduskunta",
+        data={},
+        options={CONF_MEMBERS: ["1432"] if members is None else members, CONF_CLOSE_MARGIN: 10},
+        unique_id=DOMAIN,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_user_flow(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    mock_api(aioclient_mock, [LATEST])
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+    options = result["data_schema"].schema[CONF_MEMBERS].config["options"]
+    assert {"value": "1432", "label": "Kilpi Marko"} in options
+    assert all(o["value"] != "1" for o in options)  # former members are not offered
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_MEMBERS: ["1432"], CONF_CLOSE_MARGIN: 5}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {CONF_MEMBERS: ["1432"], CONF_CLOSE_MARGIN: 5}
+    await hass.async_block_till_done()
+
+
+async def test_flow_cannot_connect(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(f"{API_BASE}/reference-data/kansanedustajat", status=500)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "cannot_connect"
+
+
+async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker) -> None:
+    mock_api(aioclient_mock, [LATEST, OLDER])
+    await _setup(hass)
+
+    latest = hass.states.get("sensor.eduskunta_latest_vote")
+    assert latest.state == "3–3"
+    assert latest.attributes["margin"] == 0
+    assert latest.attributes["matter"] == "HE 280/2026 vp"
+    assert (
+        latest.attributes["matter_url"] == "https://www.eduskunta.fi/valtiopaivaasiat/HE+280/2026"
+    )
+    assert latest.attributes["groups"]["kok"]["majority"] == "yes"
+    assert latest.attributes["recent"][0]["vote_id"] == "2026-133-40"
+    assert hass.states.get("binary_sensor.eduskunta_close_vote").state == "on"
+    assert hass.states.get("sensor.eduskunta_latest_vote_time").state.startswith("2026-12-15T08:31")
+    # 12 seats, one absent.
+    assert float(hass.states.get("sensor.eduskunta_average_attendance_12_months").state) == (
+        round(100 * 11 / 12, 1)
+    )
+
+    ballot = hass.states.get("sensor.marko_kilpi_latest_vote")
+    assert ballot.state == "no"
+    assert ballot.attributes["group_majority"] == "yes"
+    assert ballot.attributes["deviated"] is True
+    assert hass.states.get("binary_sensor.marko_kilpi_voted_against_own_group").state == "on"
+    assert hass.states.get("binary_sensor.marko_kilpi_present_in_latest_vote").state == "on"
+
+    deviation = hass.states.get("sensor.marko_kilpi_party_line_deviation_12_months")
+    assert float(deviation.state) == 50.0
+    assert deviation.attributes["last_deviation"]["vote_id"] == "2026-133-41"
+
+    assert float(hass.states.get("sensor.marko_kilpi_attendance_12_months").state) == 100.0
+    term = hass.states.get("sensor.marko_kilpi_attendance_electoral_term")
+    assert float(term.state) == 75.0  # 10 of each ballot
+    assert term.attributes["yes_share"] == 25.0
+    assert term.attributes["term_start"] == "2023-04-05"
+
+    group = hass.states.get("sensor.marko_kilpi_parliamentary_group")
+    assert group.state == "Kansallisen kokoomuksen eduskuntaryhmä"
+    assert group.attributes["electoral_district"] == "Savo-Karjalan vaalipiiri"
+    assert [c["name"] for c in group.attributes["committees"]] == ["Valtiovarainvaliokunta"]
+
+
+async def test_new_vote_fires_events(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_api(aioclient_mock, [OLDER])
+    await _setup(hass)
+    assert hass.states.get("sensor.marko_kilpi_latest_vote").state == "yes"
+
+    new_votes = async_capture_events(hass, EVENT_NEW_VOTE)
+    member_votes = async_capture_events(hass, EVENT_MEMBER_VOTE)
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, [LATEST, OLDER])
+    frozen.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.marko_kilpi_latest_vote").state == "no"
+    assert len(new_votes) == 1
+    assert new_votes[0].data["vote_id"] == "2026-133-41"
+    assert new_votes[0].data["close"] is True
+    assert len(member_votes) == 1
+    data = member_votes[0].data
+    assert data["member"] == "Marko Kilpi"
+    assert data["ballot"] == "no"
+    assert data["deviated"] is True
+    assert data["present"] is True
+
+
+async def test_history_is_stored(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker, hass_storage
+) -> None:
+    mock_api(aioclient_mock, [LATEST, OLDER])
+    entry = await _setup(hass)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
+    assert {v["id"] for v in stored["votes"]} == {"2026-133-41", "2026-133-40"}
+    assert stored["backfill_done"] is True
+
+
+async def test_api_failure_retries_setup(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.post(SEARCH, status=503)
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={CONF_MEMBERS: []})
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is config_entries.ConfigEntryState.SETUP_RETRY
+
+
+async def test_options_change_members(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_api(aioclient_mock, [LATEST])
+    entry = await _setup(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_MEMBERS: [], CONF_CLOSE_MARGIN: 1}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.eduskunta_close_vote").state == "on"  # 0 < 1
+    from homeassistant.helpers import device_registry as dr
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert [d.name for d in devices] == ["Eduskunta"]
+
+
+async def test_card_is_served_and_registered(
+    hass: HomeAssistant, hass_client, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
+
+    from custom_components.eduskunta.frontend import CARD_URL, card_version
+
+    class Urls(set):
+        """Stands in for the frontend's URL manager (the frontend isn't loaded in tests)."""
+
+    hass.data[DATA_EXTRA_MODULE_URL] = Urls()
+    mock_api(aioclient_mock, [LATEST])
+    await _setup(hass)
+    assert f"{CARD_URL}?v={card_version()}" in hass.data[DATA_EXTRA_MODULE_URL]
+    client = await hass_client()
+    resp = await client.get(CARD_URL)
+    assert resp.status == 200
+    assert "eduskunta-member-card" in await resp.text()

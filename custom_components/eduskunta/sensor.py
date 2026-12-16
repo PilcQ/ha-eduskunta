@@ -1,0 +1,351 @@
+"""Sensors for the Eduskunta integration."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import BALLOTS
+from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
+from .entity import EduskuntaEntity
+from .model import MemberStats, VoteSummary, localized
+
+MATTER_URL = "https://www.eduskunta.fi/valtiopaivaasiat/{}"
+VOTE_API_URL = "https://api.eduskunta.fi/api/v1/taysistunnot/aanestykset/{}"
+
+
+def vote_attributes(coordinator: EduskuntaCoordinator, vote: VoteSummary) -> dict[str, Any]:
+    """Common attributes describing one vote."""
+    lang = coordinator.language
+    matter = localized(vote.matter, lang)
+    matter_fi = vote.matter.get("fi")
+    return {
+        "vote_id": vote.id,
+        "title": localized(vote.title, lang),
+        "item": localized(vote.item, lang),
+        "stage": localized(vote.stage, lang),
+        "matter": matter,
+        "matter_url": MATTER_URL.format(matter_fi.removesuffix(" vp").replace(" ", "+"))
+        if matter_fi
+        else None,
+        "start": vote.start,
+        "session": vote.session_id,
+        "api_url": VOTE_API_URL.format(vote.id),
+    }
+
+
+@dataclass(frozen=True, kw_only=True)
+class EduskuntaSensorDescription(SensorEntityDescription):
+    """Describes an Eduskunta sensor. `person` is None for chamber sensors."""
+
+    value_fn: Callable[[EduskuntaCoordinator, EduskuntaData, str | None], Any]
+    attrs_fn: Callable[[EduskuntaCoordinator, EduskuntaData, str | None], dict[str, Any]] | None = (
+        None
+    )
+
+
+# --- chamber -----------------------------------------------------------------
+
+
+def _latest_result(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> str | None:
+    return d.latest.result if d.latest else None
+
+
+def _latest_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    vote = d.latest
+    if vote is None:
+        return {}
+    lang = c.language
+    majority = vote.majority()
+    return {
+        **vote_attributes(c, vote),
+        "yes": vote.yes,
+        "no": vote.no,
+        "blank": vote.blank,
+        "absent": vote.absent,
+        "total": vote.total,
+        "margin": vote.margin,
+        "passed": vote.passed,
+        "groups": {
+            abbr: {
+                "name": localized(vote.group_names.get(abbr), lang),
+                "majority": ballot,
+            }
+            for abbr, ballot in sorted(majority.items())
+        },
+        "recent": [
+            {
+                "vote_id": v.id,
+                "title": localized(v.item, lang),
+                "result": v.result,
+                "start": v.start,
+            }
+            for v in d.votes[1:6]
+        ],
+    }
+
+
+def _latest_time(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> datetime | None:
+    return d.latest.started if d.latest else None
+
+
+def _chamber_attendance(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> float | None:
+    return d.chamber_attendance
+
+
+def _chamber_attendance_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, _: str | None
+) -> dict[str, Any]:
+    return {"votes": len(d.votes), "history_complete": d.backfill_done}
+
+
+CHAMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
+    EduskuntaSensorDescription(
+        key="latest_vote",
+        value_fn=_latest_result,
+        attrs_fn=_latest_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="latest_vote_time",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=_latest_time,
+    ),
+    EduskuntaSensorDescription(
+        key="chamber_attendance",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_chamber_attendance,
+        attrs_fn=_chamber_attendance_attrs,
+    ),
+)
+
+
+# --- members -----------------------------------------------------------------
+
+
+def _ballot(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> str | None:
+    for vote in d.votes:
+        if person in vote.ballots:
+            return vote.ballots[person]
+    return None
+
+
+def _ballot_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> dict[str, Any]:
+    for vote in d.votes:
+        if person in vote.ballots:
+            majority = vote.majority()
+            group = vote.groups.get(person)
+            return {
+                **vote_attributes(c, vote),
+                "result": vote.result,
+                "group": group,
+                "group_majority": majority.get(group) if group else None,
+                "deviated": vote.deviated(person, majority),
+            }
+    return {}
+
+
+def _stats(d: EduskuntaData, person: str | None) -> MemberStats:
+    return d.stats.get(person or "") or MemberStats()
+
+
+def _attendance(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> float | None:
+    return _stats(d, person).attendance
+
+
+def _attendance_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    stats = _stats(d, person)
+    return {
+        "votes": stats.votes,
+        "present": stats.present,
+        "absent": stats.absent,
+        "chamber_average": d.chamber_attendance,
+        "history_complete": d.backfill_done,
+    }
+
+
+def _term_counts(d: EduskuntaData, person: str | None) -> dict[str, int]:
+    return d.term_counts.get(person or "", {})
+
+
+def _term_attendance(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> float | None:
+    counts = _term_counts(d, person)
+    total = sum(counts.values())
+    return round(100 * (total - counts.get("absent", 0)) / total, 1) if total else None
+
+
+def _term_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> dict[str, Any]:
+    counts = _term_counts(d, person)
+    total = sum(counts.values())
+    attrs: dict[str, Any] = {"votes": total, "term_start": d.term_start.isoformat()}
+    for ballot in BALLOTS:
+        attrs[ballot] = counts.get(ballot, 0)
+        attrs[f"{ballot}_share"] = round(100 * counts.get(ballot, 0) / total, 1) if total else None
+    return attrs
+
+
+def _deviation(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> float | None:
+    return _stats(d, person).deviation_rate
+
+
+def _deviation_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    stats = _stats(d, person)
+    attrs: dict[str, Any] = {
+        "deviations": stats.deviations,
+        "comparable_votes": stats.comparable,
+        "history_complete": d.backfill_done,
+    }
+    for ballot in BALLOTS:
+        attrs[f"{ballot}_share"] = stats.share(ballot)
+    if stats.last_deviation:
+        vote = next(v for v in d.votes if v.id == stats.last_deviation)
+        attrs["last_deviation"] = {
+            **vote_attributes(c, vote),
+            "ballot": vote.ballots.get(person or ""),
+        }
+    return attrs
+
+
+def _group(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> str | None:
+    profile = d.profiles.get(person or "") or {}
+    group = (profile.get("viimeisinEduskuntaryhma") or {}).get("nimi")
+    return localized(group, c.language) if isinstance(group, dict) else group
+
+
+def _current(rows: Any) -> list[dict[str, Any]]:
+    return [r for r in rows or [] if isinstance(r, dict) and not r.get("loppupvm")]
+
+
+def _profile_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> dict[str, Any]:
+    profile = d.profiles.get(person or "") or {}
+    lang = c.language
+    district = (profile.get("viimeisinVaalipiiri") or {}).get("nimi")
+    minister = profile.get("nykyinenMinisteriys") or {}
+    committees = [
+        {
+            "name": localized(r.get("valiokuntaNimi"), lang),
+            "role": localized(r.get("rooli"), lang),
+            "since": r.get("alkupvm"),
+        }
+        for r in _current(profile.get("valiokuntajasenyydet"))
+    ]
+    return {
+        "member_id": person,
+        "first_name": profile.get("kutsumanimi") or profile.get("etunimet"),
+        "last_name": profile.get("sukunimi"),
+        "electoral_district": localized(district, lang) if isinstance(district, dict) else None,
+        "committees": committees,
+        "minister": localized(minister, lang) if isinstance(minister, dict) else None,
+        "profession": localized(profile.get("ammatti"), lang),
+        "home_municipality": profile.get("kotikunta"),
+        "birth_year": profile.get("syntymavuosi"),
+        "email": profile.get("sahkoposti"),
+        "phone": profile.get("puhelinnumero"),
+        "member_since": min(
+            (r.get("alkupvm") for r in profile.get("edustajatoimet") or [] if r.get("alkupvm")),
+            default=None,
+        ),
+        "status": profile.get("edustajantoimenTila"),
+        "profile_url": f"https://www.eduskunta.fi/FI/kansanedustajat/Sivut/{person}.aspx",
+    }
+
+
+MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
+    EduskuntaSensorDescription(
+        key="latest_ballot",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(BALLOTS),
+        value_fn=_ballot,
+        attrs_fn=_ballot_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="attendance_12m",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_attendance,
+        attrs_fn=_attendance_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="attendance_term",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_term_attendance,
+        attrs_fn=_term_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="party_line_deviation",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=_deviation,
+        attrs_fn=_deviation_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="parliamentary_group",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_group,
+        attrs_fn=_profile_attrs,
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: EduskuntaConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    coordinator = entry.runtime_data
+    entities: list[EduskuntaSensor] = [
+        EduskuntaSensor(coordinator, description, None) for description in CHAMBER_SENSORS
+    ]
+    for person in coordinator.members:
+        entities += [EduskuntaSensor(coordinator, d, person) for d in MEMBER_SENSORS]
+    async_add_entities(entities)
+
+
+class EduskuntaSensor(EduskuntaEntity, SensorEntity):
+    """A chamber or member sensor."""
+
+    entity_description: EduskuntaSensorDescription
+
+    def __init__(
+        self,
+        coordinator: EduskuntaCoordinator,
+        description: EduskuntaSensorDescription,
+        person: str | None,
+    ) -> None:
+        super().__init__(coordinator, description.key, person)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(
+            self.coordinator, self.coordinator.data, self.person
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        if self.entity_description.attrs_fn is None:
+            return None
+        return self.entity_description.attrs_fn(
+            self.coordinator, self.coordinator.data, self.person
+        )

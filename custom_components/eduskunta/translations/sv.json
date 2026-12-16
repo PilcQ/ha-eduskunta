@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Riksdagen",
+        "description": "Välj de riksdagsledamöter du vill följa. Du kan ändra valet senare under Konfigurera. Uppgifterna kommer från riksdagens öppna data, ingen nyckel behövs.",
+        "data": {
+          "members": "Riksdagsledamöter",
+          "close_margin": "Gräns för jämn omröstning (röster)"
+        },
+        "data_description": {
+          "members": "Varje ledamot får en egen enhet med röster, närvaro och avvikelser från gruppen.",
+          "close_margin": "Sensorn för jämn omröstning slås på när skillnaden mellan ja och nej är mindre än detta."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Riksdagen är redan konfigurerad. Ändra ledamöterna under Konfigurera.",
+      "single_instance_allowed": "Riksdagen är redan konfigurerad. Ändra ledamöterna under Konfigurera.",
+      "cannot_connect": "Kan inte nå riksdagens API. Försök igen senare."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Inställningar för Riksdagen",
+        "description": "Ändra de följda ledamöterna och gränsen för jämn omröstning.",
+        "data": {
+          "members": "Riksdagsledamöter",
+          "close_margin": "Gräns för jämn omröstning (röster)"
+        },
+        "data_description": {
+          "members": "Varje ledamot får en egen enhet med röster, närvaro och avvikelser från gruppen.",
+          "close_margin": "Sensorn för jämn omröstning slås på när skillnaden mellan ja och nej är mindre än detta."
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Kan inte nå riksdagens API. Försök igen senare."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "latest_vote": {
+        "name": "Senaste omröstning"
+      },
+      "latest_vote_time": {
+        "name": "Tidpunkt för senaste omröstning"
+      },
+      "chamber_attendance": {
+        "name": "Genomsnittlig närvaro (12 mån)"
+      },
+      "latest_ballot": {
+        "name": "Senaste omröstning",
+        "state": {
+          "yes": "Ja",
+          "no": "Nej",
+          "blank": "Blankt",
+          "absent": "Frånvarande"
+        }
+      },
+      "attendance_12m": {
+        "name": "Närvaro (12 mån)"
+      },
+      "attendance_term": {
+        "name": "Närvaro (valperiod)"
+      },
+      "party_line_deviation": {
+        "name": "Avvikelser från gruppen (12 mån)"
+      },
+      "parliamentary_group": {
+        "name": "Riksdagsgrupp"
+      }
+    },
+    "binary_sensor": {
+      "close_vote": {
+        "name": "Jämn omröstning",
+        "state": {
+          "on": "Jämn",
+          "off": "Klar"
+        }
+      },
+      "present": {
+        "name": "Närvarande vid senaste omröstning",
+        "state": {
+          "on": "Närvarande",
+          "off": "Frånvarande"
+        }
+      },
+      "deviated": {
+        "name": "Röstade mot sin grupp",
+        "state": {
+          "on": "Mot gruppen",
+          "off": "Med gruppen"
+        }
+      }
+    }
+  }
+}

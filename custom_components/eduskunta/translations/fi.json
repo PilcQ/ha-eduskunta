@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Eduskunta",
+        "description": "Valitse seurattavat kansanedustajat. Voit muuttaa valintaa myöhemmin kohdasta Määritä. Tiedot tulevat Eduskunnan avoimen datan rajapinnasta, avainta ei tarvita.",
+        "data": {
+          "members": "Kansanedustajat",
+          "close_margin": "Tiukan äänestyksen raja (ääntä)"
+        },
+        "data_description": {
+          "members": "Jokainen edustaja saa oman laitteen: äänestykset, läsnäolo ja ryhmäkuripoikkeamat.",
+          "close_margin": "Tiukka äänestys -anturi syttyy, kun jaa- ja ei-äänten ero on tätä pienempi."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Eduskunta on jo määritetty. Muuta edustajia kohdasta Määritä.",
+      "single_instance_allowed": "Eduskunta on jo määritetty. Muuta edustajia kohdasta Määritä.",
+      "cannot_connect": "Eduskunnan rajapintaan ei saada yhteyttä. Yritä myöhemmin uudelleen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Eduskunnan asetukset",
+        "description": "Muuta seurattavia edustajia ja tiukan äänestyksen rajaa.",
+        "data": {
+          "members": "Kansanedustajat",
+          "close_margin": "Tiukan äänestyksen raja (ääntä)"
+        },
+        "data_description": {
+          "members": "Jokainen edustaja saa oman laitteen: äänestykset, läsnäolo ja ryhmäkuripoikkeamat.",
+          "close_margin": "Tiukka äänestys -anturi syttyy, kun jaa- ja ei-äänten ero on tätä pienempi."
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Eduskunnan rajapintaan ei saada yhteyttä. Yritä myöhemmin uudelleen."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "latest_vote": {
+        "name": "Viimeisin äänestys"
+      },
+      "latest_vote_time": {
+        "name": "Viimeisimmän äänestyksen aika"
+      },
+      "chamber_attendance": {
+        "name": "Keskimääräinen läsnäolo (12 kk)"
+      },
+      "latest_ballot": {
+        "name": "Viimeisin äänestys",
+        "state": {
+          "yes": "Jaa",
+          "no": "Ei",
+          "blank": "Tyhjää",
+          "absent": "Poissa"
+        }
+      },
+      "attendance_12m": {
+        "name": "Läsnäolo (12 kk)"
+      },
+      "attendance_term": {
+        "name": "Läsnäolo (vaalikausi)"
+      },
+      "party_line_deviation": {
+        "name": "Ryhmäkuripoikkeamat (12 kk)"
+      },
+      "parliamentary_group": {
+        "name": "Eduskuntaryhmä"
+      }
+    },
+    "binary_sensor": {
+      "close_vote": {
+        "name": "Tiukka äänestys",
+        "state": {
+          "on": "Tiukka",
+          "off": "Selvä"
+        }
+      },
+      "present": {
+        "name": "Paikalla viimeisimmässä äänestyksessä",
+        "state": {
+          "on": "Paikalla",
+          "off": "Poissa"
+        }
+      },
+      "deviated": {
+        "name": "Äänesti omaa ryhmää vastaan",
+        "state": {
+          "on": "Ryhmää vastaan",
+          "off": "Ryhmän mukana"
+        }
+      }
+    }
+  }
+}

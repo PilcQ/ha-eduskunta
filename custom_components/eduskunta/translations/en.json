@@ -1,0 +1,99 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Eduskunta",
+        "description": "Choose the members of parliament to follow. You can change them later under Configure. Data comes from the Parliament of Finland's open data API; no key is needed.",
+        "data": {
+          "members": "Members of parliament",
+          "close_margin": "Close vote threshold (votes)"
+        },
+        "data_description": {
+          "members": "Each member gets a device with their votes, attendance and party-line deviations.",
+          "close_margin": "The close vote sensor turns on when the Yes–No difference is smaller than this."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Eduskunta is already set up. Use Configure to change the members.",
+      "single_instance_allowed": "Eduskunta is already set up. Use Configure to change the members.",
+      "cannot_connect": "Cannot reach the Eduskunta API. Try again later."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Eduskunta options",
+        "description": "Change the followed members and the close vote threshold.",
+        "data": {
+          "members": "Members of parliament",
+          "close_margin": "Close vote threshold (votes)"
+        },
+        "data_description": {
+          "members": "Each member gets a device with their votes, attendance and party-line deviations.",
+          "close_margin": "The close vote sensor turns on when the Yes–No difference is smaller than this."
+        }
+      }
+    },
+    "abort": {
+      "cannot_connect": "Cannot reach the Eduskunta API. Try again later."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "latest_vote": {
+        "name": "Latest vote"
+      },
+      "latest_vote_time": {
+        "name": "Latest vote time"
+      },
+      "chamber_attendance": {
+        "name": "Average attendance (12 months)"
+      },
+      "latest_ballot": {
+        "name": "Latest vote",
+        "state": {
+          "yes": "Yes",
+          "no": "No",
+          "blank": "Blank",
+          "absent": "Absent"
+        }
+      },
+      "attendance_12m": {
+        "name": "Attendance (12 months)"
+      },
+      "attendance_term": {
+        "name": "Attendance (electoral term)"
+      },
+      "party_line_deviation": {
+        "name": "Party-line deviation (12 months)"
+      },
+      "parliamentary_group": {
+        "name": "Parliamentary group"
+      }
+    },
+    "binary_sensor": {
+      "close_vote": {
+        "name": "Close vote",
+        "state": {
+          "on": "Close",
+          "off": "Clear"
+        }
+      },
+      "present": {
+        "name": "Present in latest vote",
+        "state": {
+          "on": "Present",
+          "off": "Absent"
+        }
+      },
+      "deviated": {
+        "name": "Voted against own group",
+        "state": {
+          "on": "Against group",
+          "off": "With group"
+        }
+      }
+    }
+  }
+}

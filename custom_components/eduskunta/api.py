@@ -1,0 +1,128 @@
+"""Client for the Eduskunta open data API (https://api.eduskunta.fi)."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import date
+import logging
+from typing import Any
+
+import aiohttp
+
+from .const import API_BALLOT, API_BASE, BALLOTS
+
+_LOGGER = logging.getLogger(__name__)
+
+TIMEOUT = aiohttp.ClientTimeout(total=60)
+RETRY_DELAY = 5
+
+
+class EduskuntaError(Exception):
+    """The API could not be reached or answered with an error."""
+
+
+class EduskuntaClient:
+    """Small async wrapper around the endpoints the integration uses."""
+
+    def __init__(self, session: aiohttp.ClientSession, base: str = API_BASE) -> None:
+        self._session = session
+        self._base = base.rstrip("/")
+
+    async def _request(self, method: str, path: str, body: dict | None = None) -> Any:
+        url = f"{self._base}/{path.lstrip('/')}"
+        last: Exception | None = None
+        for attempt in range(2):
+            try:
+                async with self._session.request(
+                    method, url, json=body, timeout=TIMEOUT, headers={"Accept": "application/json"}
+                ) as resp:
+                    if resp.status == 404:
+                        return None
+                    if resp.status == 429 or resp.status >= 500:
+                        raise EduskuntaError(f"{method} {path}: HTTP {resp.status}")
+                    if resp.status >= 400:
+                        text = await resp.text()
+                        raise EduskuntaError(f"{method} {path}: HTTP {resp.status} {text[:200]}")
+                    return await resp.json(content_type=None)
+            except (aiohttp.ClientError, TimeoutError, EduskuntaError) as err:
+                last = err
+                if attempt == 0:
+                    _LOGGER.debug("Retrying %s %s after %s", method, path, err)
+                    await asyncio.sleep(RETRY_DELAY)
+        raise EduskuntaError(str(last)) from last
+
+    async def async_active_members(self) -> list[dict[str, str]]:
+        """Current members of parliament: [{"id", "first_name", "last_name"}], sorted by name."""
+        data = await self._request("GET", "reference-data/kansanedustajat") or []
+        members = [
+            {
+                "id": str(row["tunnus"]),
+                "first_name": (row.get("nimi") or "").strip(),
+                "last_name": (row.get("sukunimi") or "").strip(),
+            }
+            for row in data
+            if row.get("aktiivinen") and row.get("tunnus")
+        ]
+        members.sort(key=lambda m: (m["last_name"].lower(), m["first_name"].lower()))
+        return members
+
+    async def async_member(self, person: str) -> dict[str, Any] | None:
+        """Profile of one member by henkilönumero."""
+        return await self._request("GET", f"kansanedustajat/{person}")
+
+    async def async_term_start(self) -> date | None:
+        """Start date of the current electoral term."""
+        data = await self._request("GET", "reference-data/vaalikaudet") or []
+        current = [r for r in data if r.get("alkupvm") and not r.get("loppupvm")]
+        if not current:
+            return None
+        return max(date.fromisoformat(r["alkupvm"][:10]) for r in current)
+
+    async def async_votes(
+        self, *, year: int, start: int = 0, count: int = 25
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Plenary votes of one parliamentary year, newest first. Returns (votes, total)."""
+        expression = {"and": [{"property": "istuntovpvuosi", "match": str(year)}]}
+        body = {
+            "category": "aanestys",
+            "combinedSearch": False,
+            "maxResults": count,
+            "startFromIndex": start,
+            "expression": expression,
+            "sort": [{"property": "aanestysalkuaika", "ascending": False}],
+        }
+        data = await self._request("POST", "search", body) or {}
+        total = int((data.get("searchMetadata") or {}).get("totalResultCount") or 0)
+        votes = [r["aanestys"] for r in data.get("results") or [] if r.get("aanestys")]
+        return votes, total
+
+    async def async_count(self, expression: dict[str, Any]) -> int:
+        data = await self._request(
+            "POST", "search/count", {"category": "aanestys", "expression": expression}
+        )
+        return int((data or {}).get("count") or 0)
+
+    async def async_ballot_counts(self, person: str, since: date) -> dict[str, int]:
+        """How a member voted since a date: {"yes": n, "no": n, "blank": n, "absent": n}."""
+        when = {"property": "aanestysalkuaika", "fromDate": since.isoformat(), "toDate": None}
+
+        async def one(ballot: str) -> int:
+            return await self.async_count(
+                {
+                    "and": [
+                        when,
+                        {
+                            "property": "aanestystapahtumat",
+                            "with": {
+                                "and": [
+                                    {"property": "henkilonumero", "match": person},
+                                    {"property": "kayttaytyminen.fi", "match": API_BALLOT[ballot]},
+                                ]
+                            },
+                        },
+                    ]
+                }
+            )
+
+        counts = await asyncio.gather(*(one(b) for b in BALLOTS))
+        return dict(zip(BALLOTS, counts, strict=True))

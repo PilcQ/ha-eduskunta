@@ -1,0 +1,55 @@
+# Eduskunta API notes
+
+Checked 16 December 2026.
+
+## Which API
+
+The integration uses the **new** API at `https://api.eduskunta.fi/api/v1` ([docs](https://api.eduskunta.fi/), spec at `/openapi.json`). It went live in late November 2026 and is near real time: votes appear within minutes.
+
+The old `https://avoindata.eduskunta.fi/api/v1/tables/...` API no longer updates (its newest votes are from 23 October 2026 and speeches from September 2025). Don't use it.
+
+Limits: 180 GET and 90 POST requests per minute per IP. POST search returns at most 10,000 results; larger exports use dataset jobs (NDJSON).
+
+## Endpoints used
+
+| Purpose | Request |
+| --- | --- |
+| Sitting MPs for the config flow | `GET reference-data/kansanedustajat` (rows with `aktiivinen: true`) |
+| MP profile | `GET kansanedustajat/{henkilonro}` |
+| Current electoral term | `GET reference-data/vaalikaudet` (row without `loppupvm`) |
+| Newest votes and history | `POST search` with `category: aanestys`, `istuntovpvuosi` filter, sorted by `aanestysalkuaika` descending |
+| MP ballot counts over the term | `POST search/count` with a nested filter, one call per ballot |
+
+Nested filter used for the counts:
+
+```json
+{
+  "category": "aanestys",
+  "expression": {
+    "and": [
+      { "property": "aanestysalkuaika", "fromDate": "2023-04-05", "toDate": null },
+      { "property": "aanestystapahtumat",
+        "with": { "and": [
+          { "property": "henkilonumero", "match": "1432" },
+          { "property": "kayttaytyminen.fi", "match": "Poissa" } ] } }
+    ]
+  }
+}
+```
+
+## Vote object
+
+Each vote (~75 kB) contains `aanestystulos` (`jaa`, `ei`, `tyhjia`, `poissa`, `yhteensa`), `eduskuntaryhmaJakaumat`, `hallitusoppositioJakaumat`, `vaalipiiriJakaumat` and `aanestystapahtumat`: one row per MP with `henkilonumero`, `kayttaytyminen.fi` (`Jaa`, `Ei`, `Tyhjää`, `Poissa`), `edkryhmalyhenne.fi` and `eduskuntaryhma`. The integration reduces each vote to ~3 kB and keeps 12 months on disk.
+
+## Quirks
+
+- `fields` accepts only top-level names (`{"operation": "include", "list": [...]}`); nested paths give HTTP 500.
+- `GET taysistunnot/uusimmat-aanestykset` returns ~10 votes as nested, unsorted arrays. The integration uses search instead.
+- POST requests from a browser on another origin fail CORS. Not an issue for Home Assistant.
+- MP profiles have no photo URL.
+
+## For version 2
+
+- Speeches: search category `puheenvuoro`.
+- Bills, budget motions and written questions: category `valtiopaivaasia` (written questions: `asiakirjatyyppikoodi = KK`).
+- Events: category `tapahtuma`.

@@ -1,0 +1,36 @@
+{
+  "entity": {
+    "sensor": {
+      "latest_vote": { "default": "mdi:vote" },
+      "latest_vote_time": { "default": "mdi:clock-check-outline" },
+      "chamber_attendance": { "default": "mdi:account-group" },
+      "latest_ballot": {
+        "default": "mdi:ballot-outline",
+        "state": {
+          "yes": "mdi:thumb-up",
+          "no": "mdi:thumb-down",
+          "blank": "mdi:checkbox-blank-outline",
+          "absent": "mdi:account-off"
+        }
+      },
+      "attendance_12m": { "default": "mdi:account-check" },
+      "attendance_term": { "default": "mdi:calendar-account" },
+      "party_line_deviation": { "default": "mdi:call-split" },
+      "parliamentary_group": { "default": "mdi:account-tie" }
+    },
+    "binary_sensor": {
+      "close_vote": {
+        "default": "mdi:scale-balance",
+        "state": { "on": "mdi:scale-unbalanced" }
+      },
+      "present": {
+        "default": "mdi:account-check",
+        "state": { "off": "mdi:account-off" }
+      },
+      "deviated": {
+        "default": "mdi:account-group",
+        "state": { "on": "mdi:call-split" }
+      }
+    }
+  }
+}
