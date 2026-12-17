@@ -88,6 +88,12 @@
           "absent_personal": "Away for personal reasons",
           "absent": "Away, no reason given"
         }
+      },
+      "declared_interests": {
+        "name": "Declared interests"
+      },
+      "campaign_funding": {
+        "name": "Campaign costs"
       }
     },
     "binary_sensor": {

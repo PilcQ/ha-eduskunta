@@ -144,6 +144,22 @@ class EduskuntaClient:
         """A document as HTML, by its EDK id."""
         return await self._request("GET", f"asiakirjat/edktunnus/{doc_id}/html", text=True) or ""
 
+    async def async_external_text(self, url: str) -> str | None:
+        """A text file from another open data service; None if it does not exist."""
+        try:
+            async with self._session.get(url, timeout=TIMEOUT) as resp:
+                if resp.status == 404:
+                    return None
+                if resp.status >= 400:
+                    raise EduskuntaError(f"GET {url}: HTTP {resp.status}")
+                raw = await resp.read()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise EduskuntaError(f"GET {url}: {err}") from err
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return raw.decode("cp1252")
+
     async def async_count(self, expression: dict[str, Any]) -> int:
         data = await self._request(
             "POST", "search/count", {"category": "aanestys", "expression": expression}

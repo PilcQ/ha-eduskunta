@@ -88,6 +88,12 @@
           "absent_personal": "Frånvarande av personliga skäl",
           "absent": "Frånvarande, inget skäl angivet"
         }
+      },
+      "declared_interests": {
+        "name": "Bindningar"
+      },
+      "campaign_funding": {
+        "name": "Valkampanjens kostnader"
       }
     },
     "binary_sensor": {

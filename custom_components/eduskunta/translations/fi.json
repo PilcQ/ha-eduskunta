@@ -88,6 +88,12 @@
           "absent_personal": "Poissa henkilökohtaisesta syystä",
           "absent": "Poissa, syytä ei merkitty"
         }
+      },
+      "declared_interests": {
+        "name": "Sidonnaisuudet"
+      },
+      "campaign_funding": {
+        "name": "Vaalikampanjan kulut"
       }
     },
     "binary_sensor": {

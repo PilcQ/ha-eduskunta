@@ -27,6 +27,8 @@ from .const import (
     DOMAIN,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
+    FUNDING_ELECTIONS,
+    FUNDING_INTERVAL,
     LATEST_COUNT,
     PAGE_SIZE,
     PROFILE_INTERVAL,
@@ -34,6 +36,14 @@ from .const import (
     STORAGE_VERSION,
     TERM_STATS_INTERVAL,
     UPDATE_INTERVAL,
+)
+from .funding import (
+    DECLARATIONS_FILE,
+    DONORS_FILE,
+    FUNDING_BASE,
+    Disclosure,
+    find_disclosure,
+    parse_disclosures,
 )
 from .model import (
     MemberStats,
@@ -71,6 +81,8 @@ class EduskuntaData:
     sessions: list[PlenarySession] = field(default_factory=list)
     session: SessionStatus | None = None
     roll_calls: list[RollCall] = field(default_factory=list)
+    funding: dict[str, Disclosure | None] = field(default_factory=dict)
+    funding_election: int | None = None
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -107,6 +119,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._sessions: list[PlenarySession] = []
         self._agendas_at: datetime | None = None
         self._roll_calls: dict[str, RollCall] = {}
+        self._funding: dict[str, Disclosure | None] = {}
+        self._funding_election: int | None = None
+        self._funding_at: datetime | None = None
 
     # --- configuration -------------------------------------------------------
 
@@ -146,6 +161,17 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             except (KeyError, TypeError, ValueError):
                 continue
             self._roll_calls[roll_call.doc_id] = roll_call
+        funding = stored.get("funding") or {}
+        try:
+            self._funding = {
+                p: Disclosure.from_dict(d) if d else None
+                for p, d in (funding.get("members") or {}).items()
+            }
+            self._funding_election = funding.get("election")
+            if funding.get("at"):
+                self._funding_at = datetime.fromisoformat(funding["at"])
+        except (KeyError, TypeError, ValueError):
+            self._funding = {}
         if stored.get("term_start"):
             self._term_start = date.fromisoformat(stored["term_start"])
         # Announce new votes only when there is history to compare with.
@@ -161,6 +187,11 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             "backfill_done": self._backfill_done,
             "term_start": self._term_start.isoformat(),
             "roll_calls": [r.to_dict() for r in self._roll_calls.values()],
+            "funding": {
+                "election": self._funding_election,
+                "at": self._funding_at.isoformat() if self._funding_at else None,
+                "members": {p: d.to_dict() if d else None for p, d in self._funding.items()},
+            },
         }
 
     async def async_shutdown(self) -> None:
@@ -199,6 +230,13 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if self._agendas_at is None or now - self._agendas_at > AGENDA_INTERVAL:
                 await self._async_fetch_agendas(now.date())
                 await self._async_fetch_roll_calls()
+            if (
+                self._funding_at is None
+                or now - self._funding_at > FUNDING_INTERVAL
+                or any(m not in self._funding and m in self._profiles for m in self.members)
+            ):
+                await self._async_fetch_funding()
+                self._funding_at = now
                 self._agendas_at = now
         except EduskuntaError as err:
             if not self._votes:
@@ -231,11 +269,52 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             stats={p: member_stats(votes, p, majorities) for p in self.members},
             chamber_attendance=chamber_attendance(votes),
             sessions=list(self._sessions),
+            funding={p: self._funding.get(p) for p in self.members},
+            funding_election=self._funding_election,
             roll_calls=sorted(
                 self._roll_calls.values(), key=lambda r: (r.day, r.title), reverse=True
             ),
             session=session_status(self._sessions, dt_util.now()) if self._sessions else None,
         )
+
+    async def _async_fetch_funding(self) -> None:
+        """Download the campaign funding disclosures of the latest election."""
+        for year in FUNDING_ELECTIONS:
+            base = FUNDING_BASE.format(year=year)
+            try:
+                declarations = await self.client.async_external_text(
+                    base + DECLARATIONS_FILE.format(year=year)
+                )
+                if not declarations:
+                    continue
+                donors = await self.client.async_external_text(base + DONORS_FILE.format(year=year))
+            except EduskuntaError as err:
+                _LOGGER.debug("Campaign funding %s not available: %s", year, err)
+                continue
+            disclosures = parse_disclosures(declarations, donors or "")
+            if not disclosures:
+                continue
+            funding: dict[str, Disclosure | None] = {}
+            for person in self.members:
+                profile = self._profiles.get(person)
+                if not profile:
+                    continue  # matched once the profile is loaded
+                first = profile.get("kutsumanimi") or profile.get("etunimet") or ""
+                last = profile.get("sukunimi") or ""
+                district = (profile.get("viimeisinVaalipiiri") or {}).get("nimi") or {}
+                funding[person] = find_disclosure(
+                    disclosures,
+                    first,
+                    last,
+                    district.get("fi") if isinstance(district, dict) else None,
+                )
+                if funding[person] is None and profile.get("etunimet"):
+                    funding[person] = find_disclosure(
+                        disclosures, profile["etunimet"].split()[0], last
+                    )
+            self._funding = funding
+            self._funding_election = year
+            return
 
     async def _async_fetch_roll_calls(self) -> None:
         """Download new roll call reports; keep the newest ROLL_CALL_COUNT."""

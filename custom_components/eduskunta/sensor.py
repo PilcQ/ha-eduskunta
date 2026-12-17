@@ -21,6 +21,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL, PHOTO_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
+from .funding import REPORT_URL
+from .interests import parse_interests
 from .model import MemberStats, VoteSummary, localized
 from .rollcall import ROLL_CALL_STATES, roll_call_summary
 
@@ -80,6 +82,8 @@ class EduskuntaSensorDescription(SensorEntityDescription):
     value_fn: Callable[[EduskuntaCoordinator, EduskuntaData, str | None], Any]
     # Show the member's official portrait as the entity picture.
     photo: bool = False
+    # Long lists kept out of the recorder database.
+    detailed: bool = False
     attrs_fn: Callable[[EduskuntaCoordinator, EduskuntaData, str | None], dict[str, Any]] | None = (
         None
     )
@@ -345,6 +349,49 @@ def _roll_call_attrs(
     }
 
 
+def _interests(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
+    profile = d.profiles.get(person or "")
+    return parse_interests(profile, c.language)["count"] if profile else None
+
+
+def _interests_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    profile = d.profiles.get(person or "")
+    if not profile:
+        return {}
+    data = parse_interests(profile, c.language)
+    return {
+        "year": data["year"],
+        "interests": data["interests"],
+        "income": data["income"],
+        "gifts": data["gifts"],
+        "gift_count": len(data["gifts"]),
+        "source_url": MEMBER_URL.format(person),
+    }
+
+
+def _funding(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> float | None:
+    disclosure = d.funding.get(person or "")
+    return disclosure.totals.get("total_costs") if disclosure else None
+
+
+def _funding_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> dict[str, Any]:
+    disclosure = d.funding.get(person or "")
+    if disclosure is None:
+        return {"election": d.funding_election, "declared": False}
+    return {
+        "election": d.funding_election,
+        "declared": True,
+        **disclosure.totals,
+        "support_group": disclosure.support_group or None,
+        "submitted": disclosure.submitted,
+        "donors": disclosure.donors,
+        "donor_count": len(disclosure.donors),
+        "source_url": REPORT_URL.format(year=d.funding_election),
+    }
+
+
 MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
     EduskuntaSensorDescription(
         key="latest_ballot",
@@ -385,6 +432,22 @@ MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         attrs_fn=_deviation_attrs,
     ),
     EduskuntaSensorDescription(
+        key="declared_interests",
+        state_class=SensorStateClass.MEASUREMENT,
+        detailed=True,
+        value_fn=_interests,
+        attrs_fn=_interests_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="campaign_funding",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="EUR",
+        suggested_display_precision=0,
+        detailed=True,
+        value_fn=_funding,
+        attrs_fn=_funding_attrs,
+    ),
+    EduskuntaSensorDescription(
         key="parliamentary_group",
         entity_category=EntityCategory.DIAGNOSTIC,
         photo=True,
@@ -404,7 +467,10 @@ async def async_setup_entry(
         EduskuntaSensor(coordinator, description, None) for description in CHAMBER_SENSORS
     ]
     for person in coordinator.members:
-        entities += [EduskuntaSensor(coordinator, d, person) for d in MEMBER_SENSORS]
+        entities += [
+            (EduskuntaDetailSensor if d.detailed else EduskuntaSensor)(coordinator, d, person)
+            for d in MEMBER_SENSORS
+        ]
     async_add_entities(entities)
 
 
@@ -437,3 +503,11 @@ class EduskuntaSensor(EduskuntaEntity, SensorEntity):
         return self.entity_description.attrs_fn(
             self.coordinator, self.coordinator.data, self.person
         )
+
+
+class EduskuntaDetailSensor(EduskuntaSensor):
+    """A sensor with long lists in its attributes, which are not recorded."""
+
+    _unrecorded_attributes = frozenset(
+        {"interests", "income", "gifts", "donors", "support_group", "source_url"}
+    )

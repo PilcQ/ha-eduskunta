@@ -15,6 +15,14 @@ import aiohttp
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.eduskunta.api import EduskuntaClient
+from custom_components.eduskunta.funding import (
+    DECLARATIONS_FILE,
+    DONORS_FILE,
+    FUNDING_BASE,
+    find_disclosure,
+    parse_disclosures,
+)
+from custom_components.eduskunta.interests import parse_interests
 from custom_components.eduskunta.model import newest_first, summarize
 from custom_components.eduskunta.rollcall import parse_roll_call
 from custom_components.eduskunta.sessions import PlenarySession, session_status
@@ -64,6 +72,22 @@ async def main() -> None:
         )
         assert roll_call.absent or roll_call.arrived, "roll call report shape changed"
         print(f"Roll call {roll_call.day}: {len(roll_call.absent)} absent")
+
+        base = FUNDING_BASE.format(year=2023)
+        declarations = await client.async_external_text(base + DECLARATIONS_FILE.format(year=2023))
+        donors = await client.async_external_text(base + DONORS_FILE.format(year=2023))
+        disclosures = parse_disclosures(declarations or "", donors or "")
+        assert len(disclosures) > 150, f"{len(disclosures)} funding disclosures"
+        matched = sum(
+            1
+            for m in members
+            if find_disclosure(disclosures, m["first_name"], m["last_name"]) is not None
+        )
+        assert matched >= 180, f"only {matched} members matched to a funding disclosure"
+        print(f"Funding 2023: {len(disclosures)} disclosures, {matched}/{len(members)} matched")
+
+        interests = parse_interests(profile, "fi")
+        print(f"Interests of {person}: {interests['count']} items, {len(interests['gifts'])} gifts")
 
         print(f"OK: {len(members)} members, {total} votes, latest {latest.id} {latest.result}")
         print(f"Counts for {person} since {term}: {counts}")

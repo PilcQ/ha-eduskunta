@@ -43,6 +43,12 @@
           "absent_personal": "mdi:account-off",
           "absent": "mdi:account-question"
         }
+      },
+      "declared_interests": {
+        "default": "mdi:handshake-outline"
+      },
+      "campaign_funding": {
+        "default": "mdi:cash-multiple"
       }
     },
     "binary_sensor": {

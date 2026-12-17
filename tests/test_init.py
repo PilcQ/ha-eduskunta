@@ -82,7 +82,14 @@ ROLL_CALL = {
     "nimeketeksti": "Nimenhuutoraportti keskiviikko 16.12.2026 klo 10.00",
     "kielikoodi": "fi",
 }
-ROLL_CALL_PAGE = (Path(__file__).parent / "fixtures" / "roll_call.html").read_text("utf-8")
+FIXTURES = Path(__file__).parent / "fixtures"
+ROLL_CALL_PAGE = (FIXTURES / "roll_call.html").read_text("utf-8")
+
+
+FUNDING = (
+    "https://www.vaalirahoitusvalvonta.fi/fi/index/vaalirahoitus/"
+    "haetietoavaalirahoitusilmoituksista/tutkitietoaineistoja/eduskuntavaalit{y}/"
+)
 
 
 def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
@@ -91,6 +98,15 @@ def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
     payload["results"].append({"type": "Asiakirja", "asiakirja": ROLL_CALL})
     aioclient_mock.post(SEARCH, json=payload)
     aioclient_mock.get(f"{API_BASE}/asiakirjat/edktunnus/EDK-2026-AK-900/html", text=ROLL_CALL_PAGE)
+    aioclient_mock.get(FUNDING.format(y=2027) + "E_VI_eduskuntavaalit2027.csv", status=404)
+    aioclient_mock.get(
+        FUNDING.format(y=2023) + "E_VI_eduskuntavaalit2023.csv",
+        text=(FIXTURES / "funding_declarations.csv").read_text("utf-8"),
+    )
+    aioclient_mock.get(
+        FUNDING.format(y=2023) + "RAHOITUSRIVIT_E_VI_eduskuntavaalit2023.csv",
+        text=(FIXTURES / "funding_donors.csv").read_text("utf-8"),
+    )
     aioclient_mock.post(COUNT, json={"count": 10})
     aioclient_mock.get(f"{API_BASE}/kansanedustajat/1432", json=member_payload("1432"))
     aioclient_mock.get(f"{API_BASE}/reference-data/vaalikaudet", json=TERMS)
@@ -175,6 +191,13 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
         "https://www.eduskunta.fi/api/memberImages/1432/jpg"
     )
     assert group.attributes["photo_url"] == group.attributes["entity_picture"]
+
+    # The test MP has no disclosure in the fixture: the sensor says so.
+    funding_state = hass.states.get("sensor.marko_kilpi_campaign_costs")
+    assert funding_state.state == "unknown"
+    assert funding_state.attributes["election"] == 2023
+    assert funding_state.attributes["declared"] is False
+    assert hass.states.get("sensor.marko_kilpi_declared_interests") is not None
 
     roll_call = hass.states.get("sensor.marko_kilpi_latest_roll_call")
     assert roll_call.state == "absent_personal"
