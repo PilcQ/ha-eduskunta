@@ -322,7 +322,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
 
     async def async_shutdown(self) -> None:
         """Save the vote history right away when the entry unloads."""
-        self._stop_live_polling()
+        self.stop_live_polling()
         await super().async_shutdown()
         if self._loaded:
             await self._store.async_save(self._data_to_store())
@@ -640,13 +640,16 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._broadcasts = events
         plenary = self._live_plenary()
         if plenary is None:
-            self._stop_live_polling()
+            self.stop_live_polling()
             self._live_session = None
         else:
             await self._async_fetch_live_session()
             if self._live_unsub is None:
                 self._live_unsub = async_track_time_interval(
-                    self.hass, self._async_live_tick, LIVE_SPEAKER_INTERVAL
+                    self.hass,
+                    self._async_live_tick,
+                    LIVE_SPEAKER_INTERVAL,
+                    cancel_on_shutdown=True,
                 )
 
     def _live_plenary(self) -> dict[str, Any] | None:
@@ -655,7 +658,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             None,
         )
 
-    def _stop_live_polling(self) -> None:
+    def stop_live_polling(self) -> None:
         if self._live_unsub is not None:
             self._live_unsub()
             self._live_unsub = None
@@ -688,7 +691,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         new = session.get("speaker") or {}
         # Not announced on startup: the speech may have begun long before Home Assistant did.
         if (
-            self.data is not None
+            self._announce
             and new
             and new.get("member_id") in self.members
             and (new.get("member_id"), new.get("started"))

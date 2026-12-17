@@ -21,6 +21,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: EduskuntaConfigEntry) ->
     coordinator = EduskuntaCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    # Newer Home Assistant versions do not always shut the coordinator down on unload.
+    entry.async_on_unload(coordinator.stop_live_polling)
     _remove_unfollowed_devices(hass, entry, coordinator.members)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     for unsubscribe in async_setup_notifications(
