@@ -39,7 +39,7 @@ from .conftest import (
     member_payload,
     search_payload,
 )
-from .test_broadcast import make_page
+from .test_broadcast import make_event_page, make_page
 
 SEARCH = f"{API_BASE}/search"
 COUNT = f"{API_BASE}/search/count"
@@ -118,6 +118,10 @@ def mock_api(
     aioclient_mock: AiohttpClientMocker, votes: list[dict], speeches: int = 1, live: int = 0
 ) -> None:
     aioclient_mock.get(BROADCAST_PAGE, text=make_page(plenary_state=live))
+    aioclient_mock.get(
+        "https://verkkolahetys.eduskunta.fi/fi/taysistunnot/taysistunto-135-2026",
+        text=make_event_page(),
+    )
     payload = search_payload(votes)
     payload["results"] += [
         {"type": "Puheenvuoro", "puheenvuoro": s} for s in WORK["speeches"][-speeches:]
@@ -486,9 +490,22 @@ async def test_live_broadcast(
     assert state.state == "on"
     assert state.attributes["title"] == "Täysistunto 17.12.2026 klo 10"
     assert state.attributes["channel"] == "plenary"
+    assert state.attributes["stream_url"].endswith("/playlist.m3u8")
     assert state.attributes["next"]["url"].endswith("taysistunto-136-2026")
     assert len(events) == 1
     assert events[0].data["url"].endswith("taysistunto-135-2026")
+
+
+async def test_latest_recording(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_api(aioclient_mock, [OLDER], live=1)
+    await _setup(hass)
+    state = hass.states.get("binary_sensor.eduskunta_live_broadcast")
+    assert state.state == "off"
+    recording = state.attributes["latest_recording"]
+    assert recording["title"] == "Täysistunto 17.12.2026 klo 10"
+    assert recording["stream_url"].endswith("/playlist.m3u8")
 
 
 async def test_history_is_stored(

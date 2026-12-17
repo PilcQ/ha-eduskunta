@@ -19,7 +19,15 @@ from homeassistant.util import dt as dt_util
 
 from .api import EduskuntaClient, EduskuntaError
 from .background import SPARQL_URL, build_query, parse_wikidata
-from .broadcast import BROADCAST_PAGE, LIVE, parse_broadcasts, public
+from .broadcast import (
+    BROADCAST_PAGE,
+    LIVE,
+    RECORDING,
+    broadcast_url,
+    parse_broadcasts,
+    parse_stream_url,
+    public,
+)
 from .chamber import (
     ITEMS_KEPT,
     MEETING_FIELDS,
@@ -189,6 +197,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._speakers_at: datetime | None = None
         self._speakers_total: int | None = None
         self._broadcasts: list[dict[str, Any]] | None = None
+        self._streams: dict[str, str | None] = {}
         self._speeches_at: datetime | None = None
         self._initiatives: dict[str, dict[str, Any]] = {}
         self._initiatives_at: datetime | None = None
@@ -595,6 +604,22 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         events = parse_broadcasts(page or "")
         if not events:
             return
+        # Streams of live broadcasts and of the newest plenary recording (for the TV card).
+        recording = next(
+            (e for e in events if e["state"] == RECORDING and e["channel"] == "plenary"), None
+        )
+        for event in events:
+            if event["state"] != LIVE and event is not recording:
+                continue
+            if event["id"] not in self._streams:
+                try:
+                    page = await self.client.async_external_text(broadcast_url(event, "fi"))
+                    self._streams[event["id"]] = parse_stream_url(page or "")
+                except EduskuntaError as err:
+                    _LOGGER.debug("Stream of %s not available: %s", event["path"], err)
+            event["stream_url"] = self._streams.get(event["id"])
+        keep = {e["id"] for e in events if e["state"] == LIVE or e is recording}
+        self._streams = {k: v for k, v in self._streams.items() if k in keep}
         if self._broadcasts is not None:
             was_live = {e["id"] for e in self._broadcasts if e["state"] == LIVE}
             for event in events:

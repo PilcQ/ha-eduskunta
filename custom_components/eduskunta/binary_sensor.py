@@ -10,7 +10,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity, BinarySen
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .broadcast import LIVE, UPCOMING, public
+from .broadcast import LIVE, RECORDING, UPCOMING, public
 from .const import ABSENT
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
@@ -94,6 +94,10 @@ def _live_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dic
         attrs.update(live[0])
     attrs["live"] = live
     attrs["next"] = public(upcoming[0], lang) if upcoming else None
+    recording = next(
+        (e for e in d.broadcasts if e["state"] == RECORDING and e["channel"] == "plenary"), None
+    )
+    attrs["latest_recording"] = public(recording, lang) if recording else None
     return attrs
 
 

@@ -39,7 +39,7 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Whole chamber:** the agenda of the next plenary session, every committee meeting of the next two weeks (with your MPs' committees marked) and the most active speakers of the last 30 days.
 - **Live broadcasts:** a binary sensor that is on while Parliament is live on [verkkolahetys.eduskunta.fi](https://verkkolahetys.eduskunta.fi) (plenary sessions, Thursday question time, public committee hearings, seminars, press conferences), with the title, the link to watch it and the next scheduled broadcast. The chamber card shows a pulsing **SUORA** badge with a **Katso** button.
 - **Events for automations:** `eduskunta_new_vote` for every new plenary vote, `eduskunta_member_vote` for each followed MP, `eduskunta_member_speech` when a followed MP speaks, `eduskunta_member_initiative` when they file an initiative or a question, and `eduskunta_broadcast_started` when a live broadcast begins.
-- **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
+- **Dashboard cards included:** a member card, a chamber card and an **Eduskunta TV** card (watch Parliament live in the card, or see when the next broadcast starts) install and register themselves together with the integration.
 - **Languages:** Finnish, Swedish and English. Vote titles follow your Home Assistant language (Swedish or Finnish).
 
 ## Installation
@@ -93,7 +93,7 @@ Messages are in Finnish, Swedish or English like your Home Assistant, and tappin
 | Plenary agenda | number of items | `agenda`, `date`, `time`, `url`, `items` (number, title, matter, matter_url, stage, note) |
 | Committee meetings | meetings in the next 2 weeks | `days_ahead`, `meetings` (body, id, date, time, url, item_count, items, followed_members) |
 | Speeches in the last 30 days | count | `since`, `speakers` (top 10: member_id, name, group, count, followed) |
-| Live broadcast | on / off | `title`, `channel` (plenary, committee, seminar, press, group, video), `start`, `url`, `image`, `live` (all live broadcasts), `next` (the next scheduled broadcast) |
+| Live broadcast | on / off | `title`, `channel` (plenary, committee, seminar, press, group, video), `start`, `url`, `image`, `stream_url` (HLS), `live` (all live broadcasts), `next` (the next scheduled broadcast), `latest_recording` (the newest plenary recording with its `stream_url`) |
 
 **How the session status works.** Every plenary session gets an agenda (*päiväjärjestys*, for example *PJ 135/2026 vp*), published the day before. The integration reads the agendas: the last one tells when Parliament last sat and a newer one when it sits next. More than a week without a session is a break. When the next agenda is not out yet, the end is estimated from Parliament's yearly rhythm and `next_session_estimated` is `true`: after the Christmas break the spring session opens on the first Tuesday of February, and after the summer break plenary sessions resume on the first Tuesday of September. The estimate is replaced by the real date as soon as the agenda is published.
 
@@ -140,7 +140,7 @@ Votes are checked every 10 minutes, profiles twice a day and the term statistics
 
 ## Dashboard cards
 
-The example picture at the top of this page shows both cards.
+The example picture at the top of this page shows the member and chamber cards; the Eduskunta TV card is pictured below.
 
 The [Eduskunta cards](https://github.com/PilcQ/eduskunta-card) **come bundled with the integration** and are registered in your dashboards automatically. No separate install and no resource to add. Search the card picker for **Eduskunta**, or use:
 
@@ -152,6 +152,13 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 ```yaml
 type: custom:eduskunta-chamber-card
 ```
+
+```yaml
+type: custom:eduskunta-tv-card   # Eduskunta TV: watch live in the card, or see when the next broadcast starts
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/PilcQ/ha-eduskunta/main/images/tv.png" alt="Eduskunta TV card" width="820"></p>
+<p align="center"><sub>Eduskunta TV card, live (left) and off air (right), with example data.</sub></p>
 
 Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, a red **SUORA · Täysistunto** chip while the plenary session is on air, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the newest speeches, the initiatives and written questions, the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows a red **SUORA** badge with the broadcast's title and a **Katso** button while Parliament is live (and otherwise the next scheduled broadcast in one quiet line), whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 

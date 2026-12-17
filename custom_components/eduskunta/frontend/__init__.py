@@ -15,6 +15,10 @@ _LOGGER = logging.getLogger(__name__)
 CARD_FILE = "eduskunta-card.js"
 CARD_URL = f"/eduskunta/{CARD_FILE}"
 DATA_REGISTERED = "eduskunta_card_registered"
+# hls.js (Apache-2.0, see hls.js-LICENSE.txt) for the TV card in browsers without native HLS,
+# served by Home Assistant itself so no third-party CDN is contacted.
+HLS_FILE = "hls.light.min.js"
+HLS_URL = f"/eduskunta/{HLS_FILE}"
 
 
 def card_version() -> str:
@@ -33,7 +37,10 @@ async def async_register_card(hass: HomeAssistant) -> None:
         return
     path = str(Path(__file__).parent / CARD_FILE)
     version = await hass.async_add_executor_job(card_version)
-    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, path, False)])
+    hls = str(Path(__file__).parent / HLS_FILE)
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(CARD_URL, path, False), StaticPathConfig(HLS_URL, hls, True)]
+    )
     # The version in the query string makes browsers fetch a new card after an update.
     add_extra_js_url(hass, f"{CARD_URL}?v={version}")
     hass.data[DATA_REGISTERED] = True

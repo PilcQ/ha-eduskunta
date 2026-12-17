@@ -97,6 +97,18 @@ def parse_broadcasts(page: str) -> list[dict[str, Any]]:
     return sorted(events.values(), key=lambda e: e["start"] or "", reverse=True)
 
 
+_HLS = re.compile(r'"hlsUrl":"((?:https:)?//[^"]+\.m3u8)"')
+
+
+def parse_stream_url(page: str) -> str | None:
+    """The HLS playlist of an event, from its watch page."""
+    match = _HLS.search(_payload(page))
+    if not match:
+        return None
+    url = match.group(1)
+    return f"https:{url}" if url.startswith("//") else url
+
+
 def broadcast_url(event: dict[str, Any], language: str) -> str:
     """Watch page of an event; the site has Finnish and Swedish versions."""
     lang = "sv" if language == "sv" else "fi"
@@ -111,4 +123,5 @@ def public(event: dict[str, Any], language: str) -> dict[str, Any]:
         "start": event["start"],
         "url": broadcast_url(event, language),
         "image": event["image"],
+        "stream_url": event.get("stream_url"),
     }

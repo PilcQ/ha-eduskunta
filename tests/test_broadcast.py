@@ -10,6 +10,7 @@ from custom_components.eduskunta.broadcast import (
     UPCOMING,
     broadcast_url,
     parse_broadcasts,
+    parse_stream_url,
     public,
 )
 
@@ -113,3 +114,23 @@ def test_parse_live_plenary() -> None:
 def test_parse_nothing() -> None:
     assert parse_broadcasts("<html>Service unavailable</html>") == []
     assert parse_broadcasts('<script>self.__next_f.push([1,"broken"])</script>') == []
+
+
+def make_event_page() -> str:
+    """A watch page with the player's HLS address in the payload."""
+    payload = _compact(
+        {
+            "liveChannel": {"id": "5bd6b88aceadec001ef9ae46"},
+            "hlsUrl": "//eu-n-edk-streaming.videosync.fi/eduskunta_6/ngrp:stream1_all"
+            "/playlist.m3u8",
+            "dvrHlsUrl": "$undefined",
+        }
+    )
+    return f"<html><script>self.__next_f.push([1,{json.dumps(payload)}])</script></html>"
+
+
+def test_parse_stream_url() -> None:
+    assert parse_stream_url(make_event_page()) == (
+        "https://eu-n-edk-streaming.videosync.fi/eduskunta_6/ngrp:stream1_all/playlist.m3u8"
+    )
+    assert parse_stream_url("<html></html>") is None
