@@ -15,6 +15,7 @@
 Follow the members of the Parliament of Finland you care about, right in Home Assistant: how they voted in the latest plenary vote, whether they were there, how often they vote against their own parliamentary group, and the result of the latest vote in the whole chamber. Data comes from the Parliament's own [open data API](https://api.eduskunta.fi/), updated within minutes of each vote. No API key needed.
 
 <p align="center"><img src="https://raw.githubusercontent.com/PilcQ/ha-eduskunta/main/images/cards.png" alt="Eduskunta member card and chamber card" width="820"></p>
+<p align="center"><sub>Member card (left) and chamber card (right), with example data.</sub></p>
 
 > 🇫🇮 **Suomeksi:** Seuraa valitsemiasi kansanedustajia Home Assistantissa: miten he äänestivät viimeksi, olivatko paikalla, kuinka usein he äänestävät oman eduskuntaryhmänsä enemmistöä vastaan ja mikä oli koko salin viimeisimmän äänestyksen tulos. Tiedot tulevat Eduskunnan avoimen datan rajapinnasta lähes reaaliajassa. Käyttöliittymä on suomeksi, ruotsiksi ja englanniksi.
 
@@ -139,8 +140,7 @@ Votes are checked every 10 minutes, profiles twice a day and the term statistics
 
 ## Dashboard cards
 
-<p align="center"><img src="https://raw.githubusercontent.com/PilcQ/ha-eduskunta/main/images/cards.png" alt="Eduskunta member card and chamber card" width="820"></p>
-<p align="center"><sub>Member card (left) and chamber card (right), with example data.</sub></p>
+The example picture at the top of this page shows both cards.
 
 The [Eduskunta cards](https://github.com/PilcQ/eduskunta-card) **come bundled with the integration** and are registered in your dashboards automatically. No separate install and no resource to add. Search the card picker for **Eduskunta**, or use:
 
