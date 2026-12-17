@@ -78,6 +78,16 @@
             "name": "Arvio"
           }
         }
+      },
+      "roll_call": {
+        "name": "Viimeisin nimenhuuto",
+        "state": {
+          "present": "Paikalla",
+          "late": "Saapui myöhemmin",
+          "absent_duty": "Poissa eduskuntatehtävän vuoksi",
+          "absent_personal": "Poissa henkilökohtaisesta syystä",
+          "absent": "Poissa, syytä ei merkitty"
+        }
       }
     },
     "binary_sensor": {

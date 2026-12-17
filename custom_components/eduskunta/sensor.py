@@ -22,6 +22,7 @@ from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
 from .model import MemberStats, VoteSummary, localized
+from .rollcall import ROLL_CALL_STATES, roll_call_summary
 
 VOTE_API_URL = "https://api.eduskunta.fi/api/v1/taysistunnot/aanestykset/{}"
 
@@ -309,6 +310,38 @@ def _profile_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
     }
 
 
+def _roll_call(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> str | None:
+    return d.roll_calls[0].status(person) if d.roll_calls and person else None
+
+
+def _roll_call_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    if not d.roll_calls or person is None:
+        return {}
+    latest = d.roll_calls[0]
+    counts = roll_call_summary(d.roll_calls, person)
+    away = counts["absent_duty"] + counts["absent_personal"] + counts["absent"]
+    return {
+        "date": latest.day.isoformat(),
+        "session": latest.title,
+        "arrived": latest.arrived.get(person),
+        "report_url": DOCUMENT_URL.format(latest.doc_id),
+        "roll_calls": len(d.roll_calls),
+        "since": d.roll_calls[-1].day.isoformat(),
+        **{f"count_{state}": n for state, n in counts.items()},
+        "away_share": round(100 * away / len(d.roll_calls), 1),
+        "last_absence": next(
+            (
+                {"date": r.day.isoformat(), "reason": r.absent[person]}
+                for r in d.roll_calls
+                if person in r.absent and person not in r.arrived
+            ),
+            None,
+        ),
+    }
+
+
 MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
     EduskuntaSensorDescription(
         key="latest_ballot",
@@ -316,6 +349,13 @@ MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         options=list(BALLOTS),
         value_fn=_ballot,
         attrs_fn=_ballot_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="roll_call",
+        device_class=SensorDeviceClass.ENUM,
+        options=list(ROLL_CALL_STATES),
+        value_fn=_roll_call,
+        attrs_fn=_roll_call_attrs,
     ),
     EduskuntaSensorDescription(
         key="attendance_12m",

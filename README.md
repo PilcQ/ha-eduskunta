@@ -27,6 +27,7 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Profile:** parliamentary group, electoral district, current committees, ministry, profession, contact details.
 - **Whole chamber:** latest vote result (for example `105–78`), its time, group majorities and the five votes before it, and the chamber's average attendance.
 - **Close vote** binary sensor that turns on when the Yes–No margin is under a threshold you choose (default 10).
+- **Absence reasons:** from each session's roll call (*nimenhuuto*): present, arrived late (with the time), or away on parliamentary duty, for a personal reason or with no reason recorded, plus how many of the last 20 sessions the MP missed.
 - **Session breaks:** a binary sensor tells when Parliament is on a break (Christmas, summer, autumn, Easter…), from when to when and how many days are left, and a sensor shows the date of the next plenary session.
 - **Events for automations:** `eduskunta_new_vote` for every new plenary vote and `eduskunta_member_vote` for each followed MP.
 - **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
@@ -77,10 +78,13 @@ Change the members later under **Configure**. On the first start the integration
 | Latest vote | yes / no / blank / absent | `item`, `matter`, `result`, `group_majority`, `deviated` |
 | Present in latest vote | on / off | |
 | Voted against own group | on / off | `ballot`, `group_majority` |
+| Latest roll call | present / late / absent_duty / absent_personal / absent | `date`, `arrived`, `report_url`, `roll_calls`, `count_present`, `count_late`, `count_absent_duty`, `count_absent_personal`, `count_absent`, `away_share`, `last_absence` |
 | Attendance (12 months) | % | `present`, `absent`, `chamber_average` |
 | Attendance (electoral term) | % | `yes_share`, `no_share`, `blank_share`, `absent_share`, `term_start` |
 | Party-line deviation (12 months) | % | `deviations`, `comparable_votes`, `last_deviation` |
 | Parliamentary group | group name | `electoral_district`, `committees`, `minister`, `profession`, `email`, `phone`, `profile_url` |
+
+**Absence reasons.** Each plenary session starts with a roll call, and its report lists the members who were away with a reason code: *e* = a task related to parliamentary work (for example a committee trip), *h* = a personal reason (illness, family, holiday and so on), no code = no reason recorded (often ministers). Members who arrived after the roll call are listed with the time. The report is published the evening after the session. Parliament does not publish anything more detailed, such as holidays or travel plans.
 
 **How deviations are counted:** for each vote, the group majority is the most common of Yes / No / Blank among the group's members who voted. A vote counts when the MP voted and the group had a clear majority (no tie, at least two members voting). Votes where the MP was absent are left out.
 
@@ -102,7 +106,7 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 type: custom:eduskunta-chamber-card
 ```
 
-Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 
 ## Automation examples
 

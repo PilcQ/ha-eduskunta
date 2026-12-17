@@ -30,6 +30,7 @@ from .const import (
     LATEST_COUNT,
     PAGE_SIZE,
     PROFILE_INTERVAL,
+    ROLL_CALL_COUNT,
     STORAGE_VERSION,
     TERM_STATS_INTERVAL,
     UPDATE_INTERVAL,
@@ -43,6 +44,7 @@ from .model import (
     newest_first,
     summarize,
 )
+from .rollcall import RollCall, parse_roll_call
 from .sessions import PlenarySession, SessionStatus, session_status
 
 _LOGGER = logging.getLogger(__name__)
@@ -68,6 +70,7 @@ class EduskuntaData:
     chamber_attendance: float | None = None
     sessions: list[PlenarySession] = field(default_factory=list)
     session: SessionStatus | None = None
+    roll_calls: list[RollCall] = field(default_factory=list)
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -103,6 +106,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._announce = False
         self._sessions: list[PlenarySession] = []
         self._agendas_at: datetime | None = None
+        self._roll_calls: dict[str, RollCall] = {}
 
     # --- configuration -------------------------------------------------------
 
@@ -136,6 +140,12 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 continue
             self._votes[vote.id] = vote
         self._backfill_done = bool(stored.get("backfill_done"))
+        for raw in stored.get("roll_calls", []):
+            try:
+                roll_call = RollCall.from_dict(raw)
+            except (KeyError, TypeError, ValueError):
+                continue
+            self._roll_calls[roll_call.doc_id] = roll_call
         if stored.get("term_start"):
             self._term_start = date.fromisoformat(stored["term_start"])
         # Announce new votes only when there is history to compare with.
@@ -150,6 +160,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             "votes": [v.to_dict() for v in self._votes.values()],
             "backfill_done": self._backfill_done,
             "term_start": self._term_start.isoformat(),
+            "roll_calls": [r.to_dict() for r in self._roll_calls.values()],
         }
 
     async def async_shutdown(self) -> None:
@@ -187,6 +198,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 self._term_at = now
             if self._agendas_at is None or now - self._agendas_at > AGENDA_INTERVAL:
                 await self._async_fetch_agendas(now.date())
+                await self._async_fetch_roll_calls()
                 self._agendas_at = now
         except EduskuntaError as err:
             if not self._votes:
@@ -219,8 +231,33 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             stats={p: member_stats(votes, p, majorities) for p in self.members},
             chamber_attendance=chamber_attendance(votes),
             sessions=list(self._sessions),
+            roll_calls=sorted(
+                self._roll_calls.values(), key=lambda r: (r.day, r.title), reverse=True
+            ),
             session=session_status(self._sessions, dt_util.now()) if self._sessions else None,
         )
+
+    async def _async_fetch_roll_calls(self) -> None:
+        """Download new roll call reports; keep the newest ROLL_CALL_COUNT."""
+        try:
+            docs = await self.client.async_roll_calls(ROLL_CALL_COUNT)
+            for doc in docs:
+                doc_id = doc.get("edktunnus")
+                if not doc_id or doc_id in self._roll_calls or not doc.get("laadintapvm"):
+                    continue
+                page = await self.client.async_document_html(doc_id)
+                if not page:
+                    continue
+                self._roll_calls[doc_id] = parse_roll_call(
+                    doc_id,
+                    date.fromisoformat(doc["laadintapvm"][:10]),
+                    doc.get("nimeketeksti") or "",
+                    page,
+                )
+        except (EduskuntaError, ValueError) as err:
+            _LOGGER.debug("Roll calls not available: %s", err)
+        newest = sorted(self._roll_calls.values(), key=lambda r: (r.day, r.title), reverse=True)
+        self._roll_calls = {r.doc_id: r for r in newest[:ROLL_CALL_COUNT]}
 
     async def _async_fetch_agendas(self, today: date) -> None:
         try:

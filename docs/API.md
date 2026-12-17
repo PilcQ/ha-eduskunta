@@ -70,3 +70,7 @@ POST /search
 Only results whose `eduskuntatunnus` starts with `PJ ` are plenary agendas (the type also covers the Grand Committee's, `SuVE …`). `laadintapvm` is the session date and `nimeketeksti` reads like `Torstai 17.12.2026 klo 10.00`. An agenda is published the day before the session. The page is `https://www.eduskunta.fi/valtiopaivaasiakirjat/{edktunnus}`.
 
 Gaps between sessions 2023–2026: Christmas break from about 20.12 to the first Tuesday of February, summer break from late June or July to the first Tuesday of September, an 11-day autumn break around week 44 and an 11-day Easter break. Normal weeks have sessions Tuesday to Friday.
+
+## Roll calls (absence reasons)
+
+Each plenary session starts with a roll call. Its report is a document of type `Nimenhuutoraportti` (search category `asiakirja`, sorted by `laadintapvm`), published the evening after the session. `GET /asiakirjat/edktunnus/{edktunnus}/html` returns it as HTML: a paragraph "Nimenhuudossa merkittiin täysistunnosta poissa oleviksi…" followed by the absent members, then "Nimenhuudon jälkeen ilmoittautui…" with the members who arrived later. Each member is a `span.Henkilo` with a link `/kansanedustajat/{henkilönumero}` and `span.LisatietoTeksti` items: the group, then `(e)` (task related to parliamentary work), `(h)` (personal reason), nothing (no reason recorded) or the arrival time such as `(10.15)`.

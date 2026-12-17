@@ -28,7 +28,9 @@ class EduskuntaClient:
         self._session = session
         self._base = base.rstrip("/")
 
-    async def _request(self, method: str, path: str, body: dict | None = None) -> Any:
+    async def _request(
+        self, method: str, path: str, body: dict | None = None, *, text: bool = False
+    ) -> Any:
         url = f"{self._base}/{path.lstrip('/')}"
         last: Exception | None = None
         for attempt in range(2):
@@ -43,6 +45,8 @@ class EduskuntaClient:
                     if resp.status >= 400:
                         text = await resp.text()
                         raise EduskuntaError(f"{method} {path}: HTTP {resp.status} {text[:200]}")
+                    if text:
+                        return await resp.text()
                     return await resp.json(content_type=None)
             except (aiohttp.ClientError, TimeoutError, EduskuntaError) as err:
                 last = err
@@ -116,6 +120,29 @@ class EduskuntaClient:
         }
         data = await self._request("POST", "search", body) or {}
         return [r["asiakirja"] for r in data.get("results") or [] if r.get("asiakirja")]
+
+    async def async_roll_calls(self, count: int) -> list[dict[str, Any]]:
+        """Newest roll call reports (nimenhuutoraportti), newest first."""
+        body = {
+            "category": "asiakirja",
+            "combinedSearch": False,
+            "maxResults": count,
+            "expression": {
+                "and": [{"property": "asiakirjatyyppinimi", "match": "Nimenhuutoraportti"}]
+            },
+            "sort": [{"property": "laadintapvm", "ascending": False}],
+        }
+        data = await self._request("POST", "search", body) or {}
+        return [
+            r["asiakirja"]
+            for r in data.get("results") or []
+            if (r.get("asiakirja") or {}).get("asiakirjatyyppinimi") == "Nimenhuutoraportti"
+            and r["asiakirja"].get("kielikoodi", "fi") == "fi"
+        ]
+
+    async def async_document_html(self, doc_id: str) -> str:
+        """A document as HTML, by its EDK id."""
+        return await self._request("GET", f"asiakirjat/edktunnus/{doc_id}/html", text=True) or ""
 
     async def async_count(self, expression: dict[str, Any]) -> int:
         data = await self._request(

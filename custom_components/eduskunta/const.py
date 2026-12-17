@@ -26,6 +26,8 @@ TERM_STATS_INTERVAL: Final = timedelta(hours=3)
 # Plenary agendas: how often to look for a newly published one, and how far back.
 AGENDA_INTERVAL: Final = timedelta(minutes=30)
 AGENDA_LOOKBACK: Final = timedelta(days=120)
+# Roll call reports kept for the member statistics (about a month of sessions).
+ROLL_CALL_COUNT: Final = 20
 DOCUMENT_URL: Final = "https://www.eduskunta.fi/valtiopaivaasiakirjat/{}"
 
 # Votes fetched per search page. A vote with all 199 MPs is ~75 kB.

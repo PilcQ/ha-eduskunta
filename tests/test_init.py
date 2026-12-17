@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
@@ -74,10 +75,22 @@ AGENDAS = [
 ]
 
 
+ROLL_CALL = {
+    "edktunnus": "EDK-2026-AK-900",
+    "asiakirjatyyppinimi": "Nimenhuutoraportti",
+    "laadintapvm": "2026-12-16",
+    "nimeketeksti": "Nimenhuutoraportti keskiviikko 16.12.2026 klo 10.00",
+    "kielikoodi": "fi",
+}
+ROLL_CALL_PAGE = (Path(__file__).parent / "fixtures" / "roll_call.html").read_text("utf-8")
+
+
 def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
     payload = search_payload(votes)
     payload["results"] += [{"type": "Asiakirja", "asiakirja": a} for a in AGENDAS]
+    payload["results"].append({"type": "Asiakirja", "asiakirja": ROLL_CALL})
     aioclient_mock.post(SEARCH, json=payload)
+    aioclient_mock.get(f"{API_BASE}/asiakirjat/edktunnus/EDK-2026-AK-900/html", text=ROLL_CALL_PAGE)
     aioclient_mock.post(COUNT, json={"count": 10})
     aioclient_mock.get(f"{API_BASE}/kansanedustajat/1432", json=member_payload("1432"))
     aioclient_mock.get(f"{API_BASE}/reference-data/vaalikaudet", json=TERMS)
@@ -156,6 +169,12 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert next_session.attributes["next_session_time"] == "10:00"
     assert next_session.attributes["agenda"] == "PJ 135/2026 vp"
     assert next_session.attributes["agenda_url"].endswith("EDK-2026-AK-135")
+
+    roll_call = hass.states.get("sensor.marko_kilpi_latest_roll_call")
+    assert roll_call.state == "absent_personal"
+    assert roll_call.attributes["date"] == "2026-12-16"
+    assert roll_call.attributes["count_absent_personal"] == 1
+    assert roll_call.attributes["report_url"].endswith("EDK-2026-AK-900")
 
     ballot = hass.states.get("sensor.marko_kilpi_latest_vote")
     assert ballot.state == "no"

@@ -78,6 +78,16 @@
             "name": "Uppskattad"
           }
         }
+      },
+      "roll_call": {
+        "name": "Senaste namnupprop",
+        "state": {
+          "present": "Närvarande",
+          "late": "Anlände senare",
+          "absent_duty": "Frånvarande för riksdagsuppdrag",
+          "absent_personal": "Frånvarande av personliga skäl",
+          "absent": "Frånvarande, inget skäl angivet"
+        }
       }
     },
     "binary_sensor": {

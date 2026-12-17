@@ -78,6 +78,16 @@
             "name": "Estimated"
           }
         }
+      },
+      "roll_call": {
+        "name": "Latest roll call",
+        "state": {
+          "present": "Present",
+          "late": "Arrived late",
+          "absent_duty": "Away on parliamentary duty",
+          "absent_personal": "Away for personal reasons",
+          "absent": "Away, no reason given"
+        }
       }
     },
     "binary_sensor": {

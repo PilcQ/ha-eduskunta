@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.eduskunta.api import EduskuntaClient
 from custom_components.eduskunta.model import newest_first, summarize
+from custom_components.eduskunta.rollcall import parse_roll_call
 from custom_components.eduskunta.sessions import PlenarySession, session_status
 
 
@@ -53,6 +54,16 @@ async def main() -> None:
         status = session_status(sessions, datetime.now())
         last = status.last_session.day
         print(f"Sessions: {len(sessions)}, last {last}, on break {status.on_break}")
+
+        reports = await client.async_roll_calls(3)
+        assert reports, "no roll call reports found"
+        newest = reports[0]
+        page = await client.async_document_html(newest["edktunnus"])
+        roll_call = parse_roll_call(
+            newest["edktunnus"], date.fromisoformat(newest["laadintapvm"]), "", page
+        )
+        assert roll_call.absent or roll_call.arrived, "roll call report shape changed"
+        print(f"Roll call {roll_call.day}: {len(roll_call.absent)} absent")
 
         print(f"OK: {len(members)} members, {total} votes, latest {latest.id} {latest.result}")
         print(f"Counts for {person} since {term}: {counts}")

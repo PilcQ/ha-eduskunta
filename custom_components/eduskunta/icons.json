@@ -33,6 +33,16 @@
       },
       "next_session": {
         "default": "mdi:calendar-clock"
+      },
+      "roll_call": {
+        "default": "mdi:account-voice",
+        "state": {
+          "present": "mdi:account-check",
+          "late": "mdi:account-clock",
+          "absent_duty": "mdi:briefcase-account",
+          "absent_personal": "mdi:account-off",
+          "absent": "mdi:account-question"
+        }
       }
     },
     "binary_sensor": {
