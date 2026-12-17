@@ -38,6 +38,10 @@ LOBBYING_INTERVAL: Final = timedelta(days=7)
 # Speeches are checked like agendas; initiatives and questions every few hours.
 SPEECH_INTERVAL: Final = timedelta(minutes=30)
 INITIATIVE_INTERVAL: Final = timedelta(hours=3)
+# Committee meetings looked ahead, and the period for the most active speakers.
+MEETING_DAYS: Final = 14
+SPEAKER_DAYS: Final = 30
+SPEAKER_INTERVAL: Final = timedelta(hours=3)
 # Background links from Wikidata, refreshed weekly.
 WIKIDATA_INTERVAL: Final = timedelta(days=7)
 DOCUMENT_URL: Final = "https://www.eduskunta.fi/valtiopaivaasiakirjat/{}"

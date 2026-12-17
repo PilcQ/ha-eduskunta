@@ -69,6 +69,9 @@ AGENDAS = [
         "laadintapvm": day,
         "nimeketeksti": title,
         "edktunnus": f"EDK-2026-AK-{n}",
+        "asiakirjatyyppinimi": "Päiväjärjestys",
+        "kielikoodi": "fi",
+        "toimijaLaatija": {"yhteiso": "Täysistunto"},
     }
     for n, day, title in (
         (134, "2026-12-16", "Keskiviikko 16.12.2026 klo 10.00"),
@@ -94,6 +97,16 @@ FUNDING = (
 )
 
 
+COMMITTEE_AGENDA = {
+    "edktunnus": "EDK-2026-AK-500",
+    "eduskuntatunnus": "PeVE 136/2026 vp",
+    "asiakirjatyyppinimi": "Esityslista",
+    "laadintapvm": "2026-12-16",
+    "nimeketeksti": "Keskiviikko 16.12.2026 klo 9.00",
+    "kielikoodi": "fi",
+    "toimijaLaatija": {"yhteiso": "valtiovarainvaliokunta"},
+    "viimeisinJulkaisuajankohta": "2026-12-15T12:00:00Z",
+}
 WORK = json.loads((FIXTURES / "work.json").read_text("utf-8"))
 
 
@@ -105,6 +118,32 @@ def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict], speeches: i
     payload["results"] += [
         {"type": "Valtiopaivaasia", "valtiopaivaasia": v} for v in WORK["initiatives"]
     ]
+    payload["results"].append({"type": "Asiakirja", "asiakirja": COMMITTEE_AGENDA})
+    for n in (134, 135):
+        aioclient_mock.get(
+            f"{API_BASE}/asiakirjat/edktunnus/EDK-2026-AK-{n}/html",
+            text=(FIXTURES / "agenda.html").read_text("utf-8"),
+        )
+    aioclient_mock.get(
+        f"{API_BASE}/asiakirjat/edktunnus/EDK-2026-AK-500/html",
+        text=(FIXTURES / "agenda.html").read_text("utf-8"),
+    )
+    aioclient_mock.post(
+        f"{API_BASE}/aggregations/unique-by",
+        json={
+            "results": [
+                {
+                    "key": {
+                        "puhujaHenkilonro": "1432",
+                        "puhujaEtunimi": "Marko",
+                        "puhujaSukunimi": "Kilpi",
+                        "puhujaEduskuntaryhma_tunnus": "KOK01~KOKOOMUS",
+                    },
+                    "docCount": 12,
+                }
+            ]
+        },
+    )
     payload["results"] += [{"type": "Asiakirja", "asiakirja": a} for a in AGENDAS]
     payload["results"].append({"type": "Asiakirja", "asiakirja": ROLL_CALL})
     aioclient_mock.post(SEARCH, json=payload)
@@ -227,6 +266,26 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert funding_state.attributes["election"] == 2023
     assert funding_state.attributes["declared"] is False
     assert hass.states.get("sensor.marko_kilpi_declared_interests") is not None
+
+    agenda = hass.states.get("sensor.eduskunta_plenary_agenda")
+    assert agenda.state == "2"
+    assert agenda.attributes["agenda"] == "PJ 134/2026 vp"
+    assert agenda.attributes["time"] == "10:00"
+    assert agenda.attributes["items"][0]["stage"] == "Toinen käsittely"
+
+    meetings = hass.states.get("sensor.eduskunta_committee_meetings")
+    assert meetings.state == "1"
+    meeting = meetings.attributes["meetings"][0]
+    assert meeting["body"] == "Valtiovarainvaliokunta"
+    assert meeting["time"] == "09:00"
+    assert meeting["item_count"] == 2
+    assert meeting["items"][0]["matter"] == "HE 280/2026 vp"
+    assert meeting["followed_members"] == ["Marko Kilpi"]
+    speakers = hass.states.get("sensor.eduskunta_speeches_in_the_last_30_days")
+    assert speakers.state == "12"
+    assert speakers.attributes["since"] == "2026-11-16"
+    assert speakers.attributes["speakers"][0]["followed"] is True
+    assert speakers.attributes["speakers"][0]["group"] == "kok"
 
     speeches = hass.states.get("sensor.marko_kilpi_speeches_this_term")
     assert speeches.state == "10"

@@ -16,6 +16,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.eduskunta.api import EduskuntaClient
 from custom_components.eduskunta.background import SPARQL_URL, build_query, parse_wikidata
+from custom_components.eduskunta.chamber import (
+    MEETING_FIELDS,
+    meeting_from_doc,
+    parse_agenda,
+    speakers_aggregation,
+    top_speakers,
+)
 from custom_components.eduskunta.funding import (
     DECLARATIONS_FILE,
     DONORS_FILE,
@@ -120,6 +127,32 @@ async def main() -> None:
         print(
             f"Lobbying {lobby_term.start}..{lobby_term.end}: {lobbied}/{len(members)} members, "
             f"{sum(c.count for c in contacts.values())} contacts"
+        )
+
+        today = date.today()
+        docs = await client.async_meeting_agendas(
+            today - timedelta(days=21), today + timedelta(days=28), MEETING_FIELDS
+        )
+        meetings = [m for d in docs if d.get("kielikoodi") == "fi" and (m := meeting_from_doc(d))]
+        committees = [m for m in meetings if not m["plenary"]]
+        plenaries = [m for m in meetings if m["plenary"]]
+        assert committees and plenaries, f"{len(committees)} committee, {len(plenaries)} plenary"
+        agenda = parse_agenda(await client.async_document_html(plenaries[-1]["doc_id"]))
+        assert agenda and agenda[0]["title"], f"plenary agenda {plenaries[-1]['id']}: {agenda}"
+        committee_items = parse_agenda(await client.async_document_html(committees[-1]["doc_id"]))
+        print(
+            f"Meetings: {len(plenaries)} plenary, {len(committees)} committee; "
+            f"{plenaries[-1]['id']} has {len(agenda)} items, "
+            f"{committees[-1]['id']} ({committees[-1]['body']}) {len(committee_items)}"
+        )
+        speakers = top_speakers(
+            await client.async_aggregate(
+                "puheenvuoro", speakers_aggregation((today - timedelta(days=30)).isoformat())
+            )
+        )
+        print(
+            "Top speakers:",
+            ", ".join(f"{s['name']} {s['group']} {s['count']}" for s in speakers[:5]),
         )
 
         # A backbencher who speaks and files questions (ministers file none).

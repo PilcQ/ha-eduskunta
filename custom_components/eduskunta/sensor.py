@@ -20,7 +20,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .background import background
-from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL, PHOTO_URL
+from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEETING_DAYS, MEMBER_URL, PHOTO_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
 from .funding import REPORT_URL
@@ -157,6 +157,83 @@ def _next_session_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None
     return session_attributes(d)
 
 
+def _today() -> str:
+    return dt_util.now().date().isoformat()
+
+
+def _next_plenary(d: EduskuntaData) -> dict[str, Any] | None:
+    today = _today()
+    return next((m for m in d.meetings if m["plenary"] and m["date"] >= today), None)
+
+
+def _agenda(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> int | None:
+    meeting = _next_plenary(d)
+    return meeting["item_count"] if meeting else None
+
+
+def _agenda_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    meeting = _next_plenary(d)
+    if not meeting:
+        return {}
+    return {
+        "agenda": meeting["id"],
+        "date": meeting["date"],
+        "time": meeting["time"],
+        "url": meeting["url"],
+        "items": meeting["items"],
+    }
+
+
+def _followed_committees(c: EduskuntaCoordinator, d: EduskuntaData) -> dict[str, list[str]]:
+    """Committee name (lower case) -> names of followed members sitting on it."""
+    result: dict[str, list[str]] = {}
+    for person in c.members:
+        profile = d.profiles.get(person) or {}
+        for row in _current(profile.get("valiokuntajasenyydet")):
+            name = (localized(row.get("valiokuntaNimi"), "fi") or "").lower()
+            if name:
+                result.setdefault(name, []).append(c.member_name(person))
+    return result
+
+
+def _upcoming_committees(d: EduskuntaData) -> list[dict[str, Any]]:
+    today = _today()
+    return [m for m in d.meetings if not m["plenary"] and m["date"] >= today]
+
+
+def _committee_meetings(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> int:
+    return len(_upcoming_committees(d))
+
+
+def _committee_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    followed = _followed_committees(c, d)
+    meetings = [
+        {**m, "followed_members": followed.get(m["body"].lower(), [])}
+        for m in _upcoming_committees(d)
+    ]
+    return {
+        "days_ahead": MEETING_DAYS,
+        "meetings": [
+            {k: v for k, v in m.items() if k not in ("doc_id", "plenary", "published")}
+            for m in meetings[:40]
+        ],
+    }
+
+
+def _speakers(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> int | None:
+    return d.speakers_total
+
+
+def _speakers_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    if d.speakers_since is None:
+        return {}
+    followed = set(c.members)
+    return {
+        "since": d.speakers_since,
+        "speakers": [{**s, "followed": s["member_id"] in followed} for s in d.speakers],
+    }
+
+
 CHAMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
     EduskuntaSensorDescription(
         key="latest_vote",
@@ -181,6 +258,24 @@ CHAMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         device_class=SensorDeviceClass.DATE,
         value_fn=_next_session,
         attrs_fn=_next_session_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="plenary_agenda",
+        detailed=True,
+        value_fn=_agenda,
+        attrs_fn=_agenda_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="committee_meetings",
+        detailed=True,
+        value_fn=_committee_meetings,
+        attrs_fn=_committee_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="top_speakers",
+        detailed=True,
+        value_fn=_speakers,
+        attrs_fn=_speakers_attrs,
     ),
 )
 
@@ -583,7 +678,10 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     entities: list[EduskuntaSensor] = [
-        EduskuntaSensor(coordinator, description, None) for description in CHAMBER_SENSORS
+        (EduskuntaDetailSensor if description.detailed else EduskuntaSensor)(
+            coordinator, description, None
+        )
+        for description in CHAMBER_SENSORS
     ]
     for person in coordinator.members:
         entities += [
@@ -644,5 +742,8 @@ class EduskuntaDetailSensor(EduskuntaSensor):
             "social",
             "speeches",
             "latest",
+            "items",
+            "meetings",
+            "speakers",
         }
     )

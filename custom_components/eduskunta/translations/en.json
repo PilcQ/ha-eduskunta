@@ -106,6 +106,15 @@
       },
       "initiatives": {
         "name": "Initiatives and questions this term"
+      },
+      "plenary_agenda": {
+        "name": "Plenary agenda"
+      },
+      "committee_meetings": {
+        "name": "Committee meetings"
+      },
+      "top_speakers": {
+        "name": "Speeches in the last 30 days"
       }
     },
     "binary_sensor": {

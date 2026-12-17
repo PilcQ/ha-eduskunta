@@ -61,6 +61,15 @@
       },
       "initiatives": {
         "default": "mdi:file-document-edit-outline"
+      },
+      "plenary_agenda": {
+        "default": "mdi:format-list-numbered"
+      },
+      "committee_meetings": {
+        "default": "mdi:account-group"
+      },
+      "top_speakers": {
+        "default": "mdi:podium"
       }
     },
     "binary_sensor": {

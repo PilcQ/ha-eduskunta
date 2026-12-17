@@ -18,6 +18,14 @@ from homeassistant.util import dt as dt_util
 
 from .api import EduskuntaClient, EduskuntaError
 from .background import SPARQL_URL, build_query, parse_wikidata
+from .chamber import (
+    ITEMS_KEPT,
+    MEETING_FIELDS,
+    meeting_from_doc,
+    parse_agenda,
+    speakers_aggregation,
+    top_speakers,
+)
 from .const import (
     ABSENT,
     AGENDA_INTERVAL,
@@ -37,9 +45,12 @@ from .const import (
     LATEST_COUNT,
     LOBBYING_INTERVAL,
     LOBBYING_TERMS,
+    MEETING_DAYS,
     PAGE_SIZE,
     PROFILE_INTERVAL,
     ROLL_CALL_COUNT,
+    SPEAKER_DAYS,
+    SPEAKER_INTERVAL,
     SPEECH_INTERVAL,
     STORAGE_VERSION,
     TERM_STATS_INTERVAL,
@@ -115,6 +126,10 @@ class EduskuntaData:
     lobbying: dict[str, list[MemberLobbying]] = field(default_factory=dict)
     wikidata: dict[str, dict[str, Any]] = field(default_factory=dict)
     speeches: dict[str, dict[str, Any]] = field(default_factory=dict)
+    meetings: list[dict[str, Any]] = field(default_factory=list)
+    speakers: list[dict[str, Any]] = field(default_factory=list)
+    speakers_since: str | None = None
+    speakers_total: int | None = None
     initiatives: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
@@ -161,6 +176,12 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._wikidata: dict[str, dict[str, Any]] = {}
         self._wikidata_at: datetime | None = None
         self._speeches: dict[str, dict[str, Any]] = {}
+        self._meetings: list[dict[str, Any]] = []
+        self._agenda_items: dict[str, dict[str, Any]] = {}
+        self._speakers: list[dict[str, Any]] = []
+        self._speakers_since: str | None = None
+        self._speakers_at: datetime | None = None
+        self._speakers_total: int | None = None
         self._speeches_at: datetime | None = None
         self._initiatives: dict[str, dict[str, Any]] = {}
         self._initiatives_at: datetime | None = None
@@ -311,7 +332,11 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if self._agendas_at is None or now - self._agendas_at > AGENDA_INTERVAL:
                 await self._async_fetch_agendas(now.date())
                 await self._async_fetch_roll_calls()
+                await self._async_fetch_meetings(now.date())
                 self._agendas_at = now
+            if self._speakers_at is None or now - self._speakers_at > SPEAKER_INTERVAL:
+                self._speakers_at = now
+                await self._async_fetch_speakers(now.date())
             if (
                 self._speeches_at is None
                 or now - self._speeches_at > SPEECH_INTERVAL
@@ -388,6 +413,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             sessions=list(self._sessions),
             funding={p: self._funding.get(p) for p in self.members},
             funding_election=self._funding_election,
+            meetings=list(self._meetings),
+            speakers=list(self._speakers),
+            speakers_since=self._speakers_since,
+            speakers_total=self._speakers_total,
             speeches={p: self._speeches[p] for p in self.members if p in self._speeches},
             initiatives={p: self._initiatives[p] for p in self.members if p in self._initiatives},
             wikidata={p: self._wikidata[p] for p in self.members if p in self._wikidata},
@@ -436,6 +465,51 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             self._funding = funding
             self._funding_election = year
             return
+
+    async def _async_fetch_meetings(self, today: date) -> None:
+        """Plenary sessions and committee meetings of the coming days, with their items."""
+        try:
+            docs = await self.client.async_meeting_agendas(
+                today, today + timedelta(days=MEETING_DAYS), MEETING_FIELDS
+            )
+        except EduskuntaError as err:
+            _LOGGER.debug("Meeting agendas not available: %s", err)
+            return
+        meetings = []
+        for doc in docs:
+            if doc.get("kielikoodi", "fi") != "fi":
+                continue
+            meeting = meeting_from_doc(doc)
+            if not meeting or not meeting["doc_id"]:
+                continue
+            cached = self._agenda_items.get(meeting["doc_id"])
+            if cached is None or cached.get("published") != meeting["published"]:
+                try:
+                    page = await self.client.async_document_html(meeting["doc_id"])
+                except EduskuntaError as err:
+                    _LOGGER.debug("Agenda %s not available: %s", meeting["id"], err)
+                    page = ""
+                cached = {"published": meeting["published"], "items": parse_agenda(page)}
+                self._agenda_items[meeting["doc_id"]] = cached
+            meeting["item_count"] = len(cached["items"])
+            meeting["items"] = cached["items"][: 30 if meeting["plenary"] else ITEMS_KEPT]
+            meetings.append(meeting)
+        meetings.sort(key=lambda m: (m["date"], m["time"] or "", not m["plenary"], m["body"]))
+        keep = {m["doc_id"] for m in meetings}
+        self._agenda_items = {k: v for k, v in self._agenda_items.items() if k in keep}
+        self._meetings = meetings
+
+    async def _async_fetch_speakers(self, today: date) -> None:
+        """The most active speakers of the last SPEAKER_DAYS days."""
+        since = (today - timedelta(days=SPEAKER_DAYS)).isoformat()
+        try:
+            data = await self.client.async_aggregate("puheenvuoro", speakers_aggregation(since))
+        except EduskuntaError as err:
+            _LOGGER.debug("Speaker statistics not available: %s", err)
+            return
+        self._speakers = top_speakers(data)
+        self._speakers_since = since
+        self._speakers_total = sum(int(r.get("docCount") or 0) for r in data.get("results") or [])
 
     async def _async_fetch_speeches(self) -> None:
         """Newest speeches and speech counts of each followed member."""

@@ -106,6 +106,15 @@
       },
       "initiatives": {
         "name": "Motioner och frågor under valperioden"
+      },
+      "plenary_agenda": {
+        "name": "Plenums föredragningslista"
+      },
+      "committee_meetings": {
+        "name": "Utskottsmöten"
+      },
+      "top_speakers": {
+        "name": "Anföranden senaste 30 dagar"
       }
     },
     "binary_sensor": {

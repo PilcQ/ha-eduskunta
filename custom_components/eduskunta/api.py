@@ -162,6 +162,43 @@ class EduskuntaClient:
         data = await self._request("POST", "search", body) or {}
         return [r[category] for r in data.get("results") or [] if r.get(category)]
 
+    async def async_aggregate(self, category: str, agg: dict[str, Any]) -> dict[str, Any]:
+        return (
+            await self._request(
+                "POST", "aggregations/unique-by", {"category": category, "agg": agg}
+            )
+            or {}
+        )
+
+    async def async_meeting_agendas(
+        self, since: date, until: date, fields: list[str]
+    ) -> list[dict[str, Any]]:
+        """Agendas of plenary sessions and committee meetings between two days."""
+        body = {
+            "category": "asiakirja",
+            "combinedSearch": False,
+            "maxResults": 300,
+            "fields": {"operation": "include", "list": fields},
+            "expression": {
+                "and": [
+                    {
+                        "or": [
+                            {"property": "asiakirjatyyppinimi", "match": "Esityslista"},
+                            {"property": "asiakirjatyyppinimi", "match": "Päiväjärjestys"},
+                        ]
+                    },
+                    {
+                        "property": "laadintapvm",
+                        "fromDate": since.isoformat(),
+                        "toDate": until.isoformat(),
+                    },
+                ]
+            },
+            "sort": [{"property": "laadintapvm", "ascending": True}],
+        }
+        data = await self._request("POST", "search", body) or {}
+        return [r["asiakirja"] for r in data.get("results") or [] if r.get("asiakirja")]
+
     async def async_search_count(self, category: str, expression: dict[str, Any]) -> int:
         data = await self._request(
             "POST", "search/count", {"category": category, "expression": expression}

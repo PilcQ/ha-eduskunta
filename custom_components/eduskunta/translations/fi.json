@@ -106,6 +106,15 @@
       },
       "initiatives": {
         "name": "Aloitteet ja kysymykset vaalikaudella"
+      },
+      "plenary_agenda": {
+        "name": "Täysistunnon esityslista"
+      },
+      "committee_meetings": {
+        "name": "Valiokuntien kokoukset"
+      },
+      "top_speakers": {
+        "name": "Puheenvuorot 30 päivässä"
       }
     },
     "binary_sensor": {
