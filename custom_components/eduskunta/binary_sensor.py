@@ -17,6 +17,9 @@ from .entity import EduskuntaEntity
 from .model import VoteSummary
 from .sensor import session_attributes, vote_attributes
 
+# Read-only entities backed by one coordinator.
+PARALLEL_UPDATES = 0
+
 
 @dataclass(frozen=True, kw_only=True)
 class EduskuntaBinaryDescription(BinarySensorEntityDescription):

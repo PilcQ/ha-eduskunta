@@ -29,6 +29,9 @@ from .lobbying import SOURCE_URL as LOBBYING_URL
 from .model import MemberStats, VoteSummary, localized
 from .rollcall import ROLL_CALL_STATES, roll_call_summary
 
+# Read-only entities backed by one coordinator.
+PARALLEL_UPDATES = 0
+
 VOTE_API_URL = "https://api.eduskunta.fi/api/v1/taysistunnot/aanestykset/{}"
 
 

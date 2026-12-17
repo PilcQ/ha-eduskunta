@@ -299,6 +299,40 @@ actions:
 
 Event data: `eduskunta_broadcast_started` has `title`, `channel`, `start`, `url`, `image`, `stream_url`. `eduskunta_member_speaking` has `member_id`, `member`, `name`, `party`, `minister`, `started`, `photo_url`, `topic`, `url`. `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `matter_url`, `start`, `member_id`, `member`, `ballot`, `ballot_text` (Jaa / Ei / Tyhjää / Poissa in your Home Assistant language), `present`, `group`, `group_majority`, `group_majority_text`, `deviated`, `result` (for example `123–64`) and `passed`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
 
+## Data sources and licences
+
+| Source | Used for | Terms |
+|---|---|---|
+| [Eduskunta open data API](https://api.eduskunta.fi/) | Members, votes, speeches, initiatives, agendas, roll calls | Open data of the Parliament of Finland, see the API site |
+| [verkkolahetys.eduskunta.fi](https://verkkolahetys.eduskunta.fi/) | Live broadcast status, stream, current speaker | Public web broadcast, played from the original stream |
+| [Avoimuusrekisteri](https://www.avoimuusrekisteri.fi/) | Lobbying contacts | CC BY 4.0, National Audit Office of Finland |
+| [Vaalirahoitusvalvonta](https://www.vaalirahoitusvalvonta.fi/) | Campaign funding disclosures | Public disclosures, National Audit Office of Finland |
+| [Wikidata](https://www.wikidata.org/) | Birth date, websites, social media | CC0 |
+
+The integration only reads public data and sends nothing about you anywhere. It is not affiliated with the Parliament of Finland.
+
+## Troubleshooting
+
+- **Entities are unavailable:** the API was unreachable on the last update. The integration retries every 10 minutes. Check *Settings > Devices & services > Eduskunta* for the error.
+- **Numbers look old during a break:** Parliament does not vote during breaks (Christmas, summer, autumn and Easter). The *Session break* binary sensor shows the break and when it ends.
+- **No live broadcast in the TV card:** the card only plays when verkkolahetys.eduskunta.fi lists a live event. Otherwise it shows the next broadcast.
+- **Debug logging:** add this to `configuration.yaml`, restart and reproduce the issue:
+
+  ```yaml
+  logger:
+    logs:
+      custom_components.eduskunta: debug
+  ```
+
+- **Diagnostics:** *Settings > Devices & services > Eduskunta > ⋮ > Download diagnostics*. Notify service names are redacted, so the file is safe to attach to an issue.
+
+## Removal
+
+1. Go to *Settings > Devices & services > Eduskunta*, open the ⋮ menu and choose **Delete**.
+2. Remove the cards from your dashboards.
+3. If installed from the Marketplace, open *Settings > Marketplace > Eduskunta* and choose **Remove**. If installed manually, delete `custom_components/eduskunta`.
+4. Restart Home Assistant. Blueprints you imported stay in *Settings > Automations & scenes > Blueprints* until you delete them.
+
 ## Roadmap
 
 Version 2 is complete, and live broadcasts were added in 0.5.0. Ideas are welcome as issues. See [docs/API.md](docs/API.md) for how the data is fetched.

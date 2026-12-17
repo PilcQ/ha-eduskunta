@@ -603,3 +603,20 @@ async def test_card_is_served_and_registered(
     resp = await client.get(CARD_URL)
     assert resp.status == 200
     assert "eduskunta-member-card" in await resp.text()
+
+
+async def test_diagnostics(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    from custom_components.eduskunta.diagnostics import async_get_config_entry_diagnostics
+
+    mock_api(aioclient_mock, [LATEST, OLDER], live=0)
+    entry = await _setup(hass, notify_services=["notify.mobile_app_jukkas_phone"])
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diag["entry"]["options"]["notify_services"] == "**REDACTED**"
+    assert diag["entry"]["options"]["members"] == ["1432"]
+    assert diag["coordinator"]["last_update_success"] is True
+    assert diag["data"]["votes"] == 2
+    assert diag["data"]["broadcasts_live"] == 1
+    assert "jukkas_phone" not in json.dumps(diag)
