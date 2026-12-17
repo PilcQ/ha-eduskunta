@@ -97,3 +97,11 @@ Open API at `https://public.api.avoimuusrekisteri.fi` (OpenAPI spec `/swagger-js
 SPARQL at `https://query.wikidata.org/sparql` (GET `query`, `format=json`; Wikimedia asks for a descriptive User-Agent). MPs have `wdt:P2181` = Parliament person number as a string, so one query with `VALUES ?mp { "1432" ... }` covers all followed MPs. Birth date via `p:P569/psv:P569` with `wikibase:timePrecision` (11 = day). Website `P856`; accounts X `P2002`, Instagram `P2003`, Facebook `P2013`, Threads `P11892`, Bluesky `P12361`, TikTok `P7085`, YouTube channel `P2397`, LinkedIn `P6634`, Mastodon `P4033` (`user@host`). Wikipedia articles via `schema:about` + `schema:isPartOf <https://fi.wikipedia.org/>`. Rows multiply over multi-valued properties, so they are merged per MP. A burst of about 20 queries answers HTTP 429 for 120 s.
 
 Parliament's own profile (`GET /kansanedustajat/{id}`) already has `syntymavuosi`, `syntymapaikka`, `kotikunta`, `ammatti`, `koulutukset[] {vuosi, nimi, oppilaitos}` and `tyoura {fi: [{tyopaikka, aikajakso}]}`.
+
+## Speeches
+
+`POST /search` with `category: "puheenvuoro"`, `expression: {and: [{property: "puhuja.henkilonro", match: "1432"}]}` (add `{property: "aloitushetki", fromDate}` to count a period with `/search/count`), sorted by `aloitushetki` descending. Results are `results[].puheenvuoro`: `id` (`PUH 135/2026/3.2/1/23`), `puheenvuorotyyppinimi`, `aloitushetki`, `lopetushetki`, `asia {fi, sv: {eduskuntatunnus, nimeketeksti}}`, `poytakirjanasiankohta`, and the full text in `puheenvuoro`. Published the same day.
+
+## Initiatives and written questions
+
+`POST /search` with `category: "valtiopaivaasia"`. Fields are `{fi, sv}` objects. The first signer is a nested list that can only be filtered with `{property: "ensimmainenAllekirjoittaja.fi", with: {and: [{property: "henkilonro", match: "1432"}]}}`; dotted paths such as `ensimmainenAllekirjoittaja.henkilonro` match nothing. `fields: {operation: "include", list: [...]}` keeps the answer small. Types (`asiakirjatyyppikoodi.fi`): `KK` written question, `LA` legislative, `TPA` action, `TAA` budget, `LTA` supplementary budget, `KAA` debate initiative. `tila` is Vireillä / Käsittelyssä / Käsitelty and `kokonaispaatosnimi` for example Vastattu or Hylätty.

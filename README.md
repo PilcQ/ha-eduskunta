@@ -33,7 +33,9 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Campaign funding:** the MP's disclosure for the latest parliamentary election from the National Audit Office (vaalirahoitusvalvonta.fi): total costs, how the campaign was funded and every donor of at least €1,500.
 - **Lobbying contacts:** who has lobbied the MP according to the Transparency Register (avoimuusrekisteri.fi): how many reported contacts in the latest half-year period, the most active organisations, topics and how they made contact.
 - **Session breaks:** a binary sensor tells when Parliament is on a break (Christmas, summer, autumn, Easter…), from when to when and how many days are left, and a sensor shows the date of the next plenary session.
-- **Events for automations:** `eduskunta_new_vote` for every new plenary vote and `eduskunta_member_vote` for each followed MP.
+- **Speeches:** how many plenary speeches the MP has given this term and in the last 12 months, and the newest five with time, type, topic and an excerpt. Updated within half an hour.
+- **Initiatives and written questions:** everything the MP has filed as first signer this term (written questions, legislative, action, budget and debate initiatives), how many questions were answered, and the newest items with their status.
+- **Events for automations:** `eduskunta_new_vote` for every new plenary vote, `eduskunta_member_vote` for each followed MP, `eduskunta_member_speech` when a followed MP speaks and `eduskunta_member_initiative` when they file an initiative or a question.
 - **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
 - **Languages:** Finnish, Swedish and English. Vote titles follow your Home Assistant language (Swedish or Finnish).
 
@@ -83,6 +85,8 @@ Change the members later under **Configure**. On the first start the integration
 | Present in latest vote | on / off | |
 | Voted against own group | on / off | `ballot`, `group_majority` |
 | Latest roll call | present / late / absent_duty / absent_personal / absent | `date`, `arrived`, `report_url`, `roll_calls`, `count_present`, `count_late`, `count_absent_duty`, `count_absent_personal`, `count_absent`, `away_share`, `last_absence` |
+| Speeches this term | count | `term_start`, `last_12_months`, `last_speech`, `speeches` (id, start, end, type, matter, title, matter_url, minutes, excerpt) |
+| Initiatives and questions this term | count | `term_start`, `written_questions`, `law_initiatives`, `action_initiatives`, `budget_initiatives`, `debate_initiatives`, `other`, `answered_questions`, `pending`, `latest` (id, type, type_name, title, date, status, decision, cosigners, url) |
 | Background | age (years) | `birth_date`, `birth_year`, `birthplace`, `home_municipality`, `profession`, `education` (name, institution, year), `career` (position, period), `website`, `social` (platform, handle, url), `wikipedia_url`, `wikidata_url`, `profile_url` |
 | Declared interests | number of declared items | `year`, `interests` (headings with items), `income`, `gifts` (giver, description, value, year), `gift_count`, `source_url` |
 | Campaign costs | € | `election`, `declared`, `total_costs`, `total_funding`, `own_funds`, `loans`, `private_persons`, `companies`, `party`, `party_associations`, `other`, `mediated`, `donors` (name, amount, source), `donor_count`, `support_group`, `submitted`, `source_url` |
@@ -95,6 +99,8 @@ Change the members later under **Configure**. On the first start the integration
 **Absence reasons.** Each plenary session starts with a roll call, and its report lists the members who were away with a reason code: *e* = a task related to parliamentary work (for example a committee trip), *h* = a personal reason (illness, family, holiday and so on), no code = no reason recorded (often ministers). Members who arrived after the roll call are listed with the time. The report is published the evening after the session. Parliament does not publish anything more detailed, such as holidays or travel plans.
 
 **MP photo.** Each followed MP's *Parliamentary group* sensor uses the official portrait from eduskunta.fi as its entity picture, so it shows up wherever Home Assistant shows entity pictures (entity lists, the more-info dialog, picture cards). The address is `https://www.eduskunta.fi/api/memberImages/{member_id}/jpg`, the same image as on the MP's profile page, and is also in the `photo_url` attribute, for example for a picture-entity card or a template. The member card shows it next to the name (`show_photo: false` hides it). The image is loaded by your browser straight from eduskunta.fi, so no photos are stored in Home Assistant.
+
+**Speeches, initiatives and questions.** Speeches are published in the open data the same day they are given, and the integration checks for new ones every 30 minutes. Initiatives and written questions are checked every three hours. They count only documents where the MP is the first signer, which is how Parliament lists authorship; documents they co-signed are not included.
 
 **Background.** Education, career, birthplace and home municipality come from the MP's profile on eduskunta.fi, in your language where Parliament has a translation. The exact birth date, website, social media accounts (X, Instagram, Facebook, Threads, Bluesky, TikTok, YouTube, LinkedIn, Mastodon) and the Wikipedia article come from [Wikidata](https://www.wikidata.org/), where each MP is found by their Parliament id (property P2181). All followed MPs are looked up in one query once a week. Wikidata is edited by volunteers, so links can be missing or out of date; fix them on Wikidata and they show up within a week. Without an exact birth date the age is counted from the birth year.
 
@@ -124,7 +130,7 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 type: custom:eduskunta-chamber-card
 ```
 
-Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the newest speeches, the initiatives and written questions, the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 
 ## Automation examples
 
@@ -207,11 +213,25 @@ actions:
       message: "Eduskunta returns from the break tomorrow."
 ```
 
-Event data: `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`.
+Get a notification when your MP speaks in the plenary session:
+
+```yaml
+alias: My MP is speaking
+triggers:
+  - trigger: event
+    event_type: eduskunta_member_speech
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      title: "{{ trigger.event.data.member }} · {{ trigger.event.data.type }}"
+      message: "{{ trigger.event.data.title }}: {{ trigger.event.data.excerpt }}"
+```
+
+Event data: `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
 
 ## Roadmap
 
-Version 2 will add plenary speeches (count, latest topic and date), bills, budget motions and written questions per MP, and more whole-chamber views. See [docs/API.md](docs/API.md) for how the data is fetched.
+Next: more whole-chamber views (the day's agenda, the busiest speakers, committee meetings). Ideas are welcome as issues. See [docs/API.md](docs/API.md) for how the data is fetched.
 
 ## Contributing
 

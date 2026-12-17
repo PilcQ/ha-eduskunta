@@ -27,16 +27,20 @@ from .const import (
     DEFAULT_CLOSE_MARGIN,
     DEFAULT_TERM_START,
     DOMAIN,
+    EVENT_MEMBER_INITIATIVE,
+    EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
     FUNDING_ELECTIONS,
     FUNDING_INTERVAL,
+    INITIATIVE_INTERVAL,
     LATEST_COUNT,
     LOBBYING_INTERVAL,
     LOBBYING_TERMS,
     PAGE_SIZE,
     PROFILE_INTERVAL,
     ROLL_CALL_COUNT,
+    SPEECH_INTERVAL,
     STORAGE_VERSION,
     TERM_STATS_INTERVAL,
     UPDATE_INTERVAL,
@@ -69,6 +73,15 @@ from .model import (
 )
 from .rollcall import RollCall, parse_roll_call
 from .sessions import PlenarySession, SessionStatus, session_status
+from .work import (
+    INITIATIVE_FIELDS,
+    SPEECHES_KEPT,
+    initiatives_query,
+    parse_initiative,
+    parse_speech,
+    speeches_query,
+    summarize_initiatives,
+)
 
 _LOGGER = logging.getLogger(__name__)
 # A term's lobbying notifications are about 9 MB and the service can be slow.
@@ -101,6 +114,8 @@ class EduskuntaData:
     funding_election: int | None = None
     lobbying: dict[str, list[MemberLobbying]] = field(default_factory=dict)
     wikidata: dict[str, dict[str, Any]] = field(default_factory=dict)
+    speeches: dict[str, dict[str, Any]] = field(default_factory=dict)
+    initiatives: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -145,6 +160,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._lobbying_task: asyncio.Task | None = None
         self._wikidata: dict[str, dict[str, Any]] = {}
         self._wikidata_at: datetime | None = None
+        self._speeches: dict[str, dict[str, Any]] = {}
+        self._speeches_at: datetime | None = None
+        self._initiatives: dict[str, dict[str, Any]] = {}
+        self._initiatives_at: datetime | None = None
 
     # --- configuration -------------------------------------------------------
 
@@ -211,6 +230,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 self._lobbying_at = datetime.fromisoformat(lobbying["at"])
         except (KeyError, TypeError, ValueError):
             self._lobbying = {}
+        for key in ("speeches", "initiatives"):
+            value = stored.get(key)
+            if isinstance(value, dict):
+                setattr(self, f"_{key}", value)
         wikidata = stored.get("wikidata") or {}
         if isinstance(wikidata.get("members"), dict):
             self._wikidata = wikidata["members"]
@@ -240,6 +263,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 "at": self._funding_at.isoformat() if self._funding_at else None,
                 "members": {p: d.to_dict() if d else None for p, d in self._funding.items()},
             },
+            "speeches": self._speeches,
+            "initiatives": self._initiatives,
             "wikidata": {
                 "at": self._wikidata_at.isoformat() if self._wikidata_at else None,
                 "members": self._wikidata,
@@ -287,6 +312,20 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 await self._async_fetch_agendas(now.date())
                 await self._async_fetch_roll_calls()
                 self._agendas_at = now
+            if (
+                self._speeches_at is None
+                or now - self._speeches_at > SPEECH_INTERVAL
+                or any(m not in self._speeches for m in self.members)
+            ):
+                self._speeches_at = now
+                await self._async_fetch_speeches()
+            if (
+                self._initiatives_at is None
+                or now - self._initiatives_at > INITIATIVE_INTERVAL
+                or any(m not in self._initiatives for m in self.members)
+            ):
+                self._initiatives_at = now
+                await self._async_fetch_initiatives()
             if (
                 self._funding_at is None
                 or now - self._funding_at > FUNDING_INTERVAL
@@ -349,6 +388,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             sessions=list(self._sessions),
             funding={p: self._funding.get(p) for p in self.members},
             funding_election=self._funding_election,
+            speeches={p: self._speeches[p] for p in self.members if p in self._speeches},
+            initiatives={p: self._initiatives[p] for p in self.members if p in self._initiatives},
             wikidata={p: self._wikidata[p] for p in self.members if p in self._wikidata},
             lobbying={p: self._lobbying[p] for p in self.members if p in self._lobbying},
             roll_calls=sorted(
@@ -395,6 +436,71 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             self._funding = funding
             self._funding_election = year
             return
+
+    async def _async_fetch_speeches(self) -> None:
+        """Newest speeches and speech counts of each followed member."""
+        lang = self.language
+        year_ago = (dt_util.now() - WINDOW).date().isoformat()
+        for person in self.members:
+            try:
+                raw = await self.client.async_search(
+                    "puheenvuoro",
+                    speeches_query(person),
+                    "aloitushetki",
+                    SPEECHES_KEPT,
+                )
+                term = await self.client.async_search_count(
+                    "puheenvuoro", speeches_query(person, self._term_start.isoformat())
+                )
+                year = await self.client.async_search_count(
+                    "puheenvuoro", speeches_query(person, year_ago)
+                )
+            except EduskuntaError as err:
+                _LOGGER.debug("Speeches of %s not available: %s", person, err)
+                continue
+            latest = [parse_speech(r, lang) for r in raw]
+            old = self._speeches.get(person)
+            if old is not None:
+                known = {s.get("id") for s in old.get("latest") or []}
+                newest_known = max(
+                    (s.get("start") or "" for s in old.get("latest") or []), default=""
+                )
+                for speech in reversed(latest):
+                    if speech["id"] not in known and (speech["start"] or "") > newest_known:
+                        self.hass.bus.async_fire(
+                            EVENT_MEMBER_SPEECH,
+                            {"member_id": person, "member": self.member_name(person), **speech},
+                        )
+            self._speeches[person] = {"term": term, "year": year, "latest": latest}
+
+    async def _async_fetch_initiatives(self) -> None:
+        """Initiatives and questions this term where a followed member signed first."""
+        lang = self.language
+        for person in self.members:
+            try:
+                raw = await self.client.async_search(
+                    "valtiopaivaasia",
+                    initiatives_query(person, self._term_start.isoformat()),
+                    "laadintapvm",
+                    1000,
+                    INITIATIVE_FIELDS,
+                )
+            except EduskuntaError as err:
+                _LOGGER.debug("Initiatives of %s not available: %s", person, err)
+                continue
+            items = [parse_initiative(r, lang) for r in raw]
+            summary = summarize_initiatives(items)
+            old = self._initiatives.get(person)
+            if old is not None:
+                known = set(old.get("ids") or [])
+                for item in sorted(items, key=lambda i: i.get("date") or ""):
+                    if item["id"] and item["id"] not in known:
+                        self.hass.bus.async_fire(
+                            EVENT_MEMBER_INITIATIVE,
+                            {"member_id": person, "member": self.member_name(person), **item},
+                        )
+            summary["ids"] = [i["id"] for i in items if i["id"]]
+            self._initiatives[person] = summary
 
     async def _async_fetch_wikidata(self) -> None:
         """Background links (website, social accounts, Wikipedia) of followed members."""

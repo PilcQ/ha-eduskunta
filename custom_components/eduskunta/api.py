@@ -140,6 +140,34 @@ class EduskuntaClient:
             and r["asiakirja"].get("kielikoodi", "fi") == "fi"
         ]
 
+    async def async_search(
+        self,
+        category: str,
+        expression: dict[str, Any],
+        sort: str,
+        count: int,
+        fields: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Search one category, newest first; returns the inner objects."""
+        body: dict[str, Any] = {
+            "category": category,
+            "combinedSearch": False,
+            "maxResults": count,
+            "startFromIndex": 0,
+            "expression": expression,
+            "sort": [{"property": sort, "ascending": False}],
+        }
+        if fields:
+            body["fields"] = {"operation": "include", "list": fields}
+        data = await self._request("POST", "search", body) or {}
+        return [r[category] for r in data.get("results") or [] if r.get(category)]
+
+    async def async_search_count(self, category: str, expression: dict[str, Any]) -> int:
+        data = await self._request(
+            "POST", "search/count", {"category": category, "expression": expression}
+        )
+        return int((data or {}).get("count") or 0)
+
     async def async_document_html(self, doc_id: str) -> str:
         """A document as HTML, by its EDK id."""
         return await self._request("GET", f"asiakirjat/edktunnus/{doc_id}/html", text=True) or ""

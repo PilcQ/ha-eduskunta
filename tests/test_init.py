@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+import json
 from pathlib import Path
 
 from freezegun.api import FrozenDateTimeFactory
@@ -23,6 +24,7 @@ from custom_components.eduskunta.const import (
     CONF_CLOSE_MARGIN,
     CONF_MEMBERS,
     DOMAIN,
+    EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
 )
@@ -92,8 +94,17 @@ FUNDING = (
 )
 
 
-def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
+WORK = json.loads((FIXTURES / "work.json").read_text("utf-8"))
+
+
+def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict], speeches: int = 1) -> None:
     payload = search_payload(votes)
+    payload["results"] += [
+        {"type": "Puheenvuoro", "puheenvuoro": s} for s in WORK["speeches"][-speeches:]
+    ]
+    payload["results"] += [
+        {"type": "Valtiopaivaasia", "valtiopaivaasia": v} for v in WORK["initiatives"]
+    ]
     payload["results"] += [{"type": "Asiakirja", "asiakirja": a} for a in AGENDAS]
     payload["results"].append({"type": "Asiakirja", "asiakirja": ROLL_CALL})
     aioclient_mock.post(SEARCH, json=payload)
@@ -217,6 +228,17 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert funding_state.attributes["declared"] is False
     assert hass.states.get("sensor.marko_kilpi_declared_interests") is not None
 
+    speeches = hass.states.get("sensor.marko_kilpi_speeches_this_term")
+    assert speeches.state == "10"
+    assert speeches.attributes["last_12_months"] == 10
+    assert speeches.attributes["speeches"][0]["matter"] == "HE 280/2026 vp"
+    initiatives = hass.states.get("sensor.marko_kilpi_initiatives_and_questions_this_term")
+    assert initiatives.state == "3"
+    assert initiatives.attributes["written_questions"] == 1
+    assert initiatives.attributes["answered_questions"] == 1
+    assert initiatives.attributes["latest"][0]["id"] == "LA 50/2026 vp"
+    assert "ids" not in initiatives.attributes
+
     background = hass.states.get("sensor.marko_kilpi_background")
     assert background.state == "57"
     assert background.attributes["birth_date"] == "1969-05-19"
@@ -292,6 +314,24 @@ async def test_new_vote_fires_events(
     assert data["ballot"] == "no"
     assert data["deviated"] is True
     assert data["present"] is True
+
+
+async def test_new_speech_fires_event(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_api(aioclient_mock, [OLDER], speeches=1)
+    await _setup(hass)
+    events = async_capture_events(hass, EVENT_MEMBER_SPEECH)
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, [OLDER], speeches=2)
+    frozen.tick(timedelta(minutes=31))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert len(events) == 1
+    assert events[0].data["member"] == "Marko Kilpi"
+    assert events[0].data["id"] == "PUH 133/2026/3.2/1/1"
+    assert events[0].data["matter"] == "HE 280/2026 vp"
 
 
 async def test_history_is_stored(

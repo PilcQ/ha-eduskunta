@@ -55,6 +55,12 @@
       },
       "background": {
         "default": "mdi:card-account-details-outline"
+      },
+      "speeches": {
+        "default": "mdi:microphone-message"
+      },
+      "initiatives": {
+        "default": "mdi:file-document-edit-outline"
       }
     },
     "binary_sensor": {

@@ -1,0 +1,166 @@
+{
+ "speeches": [
+  {
+   "id": "PUH 133/2026/3.2/1/1",
+   "puheenvuorotyyppinimi": "Vastauspuheenvuoro",
+   "aloitushetki": "2026-12-15T10:05:00+00:00",
+   "lopetushetki": "2026-12-15T10:05:59+00:00",
+   "asia": {
+    "fi": {
+     "eduskuntatunnus": "HE 280/2026 vp",
+     "nimeketeksti": "Hallituksen esitys esimerkkilaiksi",
+     "asiatyyppi": "HE"
+    },
+    "sv": {
+     "eduskuntatunnus": "RP 280/2026 rd",
+     "nimeketeksti": "Regeringens proposition om exempellag",
+     "asiatyyppi": "RP"
+    }
+   },
+   "poytakirjanasiankohta": {
+    "fi": {
+     "eduskuntatunnus": "PTK 133/2026 vp",
+     "kohtanumero": "3.1",
+     "nimeketeksti": "Hallituksen esitys esimerkkilaiksi"
+    }
+   },
+   "puhuja": {
+    "henkilonro": "1432"
+   },
+   "puheenvuoro": "Arvoisa puhemies! Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. Testipuheenvuoro esimerkkilaista. "
+  },
+  {
+   "id": "PUH 133/2026/3.1/1/1",
+   "puheenvuorotyyppinimi": "Vastauspuheenvuoro",
+   "aloitushetki": "2026-12-14T09:00:00+00:00",
+   "lopetushetki": "2026-12-14T09:00:59+00:00",
+   "asia": {
+    "fi": {
+     "eduskuntatunnus": "HE 280/2026 vp",
+     "nimeketeksti": "Hallituksen esitys esimerkkilaiksi",
+     "asiatyyppi": "HE"
+    },
+    "sv": {
+     "eduskuntatunnus": "RP 280/2026 rd",
+     "nimeketeksti": "Regeringens proposition om exempellag",
+     "asiatyyppi": "RP"
+    }
+   },
+   "poytakirjanasiankohta": {
+    "fi": {
+     "eduskuntatunnus": "PTK 133/2026 vp",
+     "kohtanumero": "3.1",
+     "nimeketeksti": "Hallituksen esitys esimerkkilaiksi"
+    }
+   },
+   "puhuja": {
+    "henkilonro": "1432"
+   },
+   "puheenvuoro": "Arvoisa puhemies! Lyhyt testipuheenvuoro."
+  }
+ ],
+ "initiatives": [
+  {
+   "eduskuntatunnus": {
+    "fi": "KK 500/2026 vp",
+    "sv": "X 500/2026 rd"
+   },
+   "asiakirjatyyppikoodi": {
+    "fi": "KK",
+    "sv": "X"
+   },
+   "asiakirjatyyppinimi": {
+    "fi": "Kirjallinen kysymys",
+    "sv": "Kirjallinen kysymys (sv)"
+   },
+   "nimeke": {
+    "fi": "Kirjallinen kysymys esimerkkiasiasta",
+    "sv": "Kirjallinen kysymys esimerkkiasiasta (sv)"
+   },
+   "laadintapvm": {
+    "fi": "2026-11-04",
+    "sv": "2026-11-04"
+   },
+   "tila": {
+    "fi": "Käsitelty",
+    "sv": "Käsitelty"
+   },
+   "kokonaispaatosnimi": {
+    "fi": "Vastattu",
+    "sv": "Vastattu"
+   },
+   "muidenAllekirjoittajienLkm": {
+    "fi": 3,
+    "sv": 3
+   }
+  },
+  {
+   "eduskuntatunnus": {
+    "fi": "LA 50/2026 vp",
+    "sv": "X 50/2026 rd"
+   },
+   "asiakirjatyyppikoodi": {
+    "fi": "LA",
+    "sv": "X"
+   },
+   "asiakirjatyyppinimi": {
+    "fi": "Lakialoite",
+    "sv": "Lakialoite (sv)"
+   },
+   "nimeke": {
+    "fi": "Lakialoite esimerkkilain muuttamisesta",
+    "sv": "Lakialoite esimerkkilain muuttamisesta (sv)"
+   },
+   "laadintapvm": {
+    "fi": "2026-12-07",
+    "sv": "2026-12-07"
+   },
+   "tila": {
+    "fi": "Käsittelyssä",
+    "sv": "Käsittelyssä"
+   },
+   "kokonaispaatosnimi": {
+    "fi": null,
+    "sv": null
+   },
+   "muidenAllekirjoittajienLkm": {
+    "fi": 1,
+    "sv": 1
+   }
+  },
+  {
+   "eduskuntatunnus": {
+    "fi": "TAA 300/2026 vp",
+    "sv": "X 300/2026 rd"
+   },
+   "asiakirjatyyppikoodi": {
+    "fi": "TAA",
+    "sv": "X"
+   },
+   "asiakirjatyyppinimi": {
+    "fi": "Talousarvioaloite",
+    "sv": "Talousarvioaloite (sv)"
+   },
+   "nimeke": {
+    "fi": "Talousarvioaloite määrärahasta esimerkkiin",
+    "sv": "Talousarvioaloite määrärahasta esimerkkiin (sv)"
+   },
+   "laadintapvm": {
+    "fi": "2026-10-01",
+    "sv": "2026-10-01"
+   },
+   "tila": {
+    "fi": "Käsitelty",
+    "sv": "Käsitelty"
+   },
+   "kokonaispaatosnimi": {
+    "fi": "Hylätty",
+    "sv": "Hylätty"
+   },
+   "muidenAllekirjoittajienLkm": {
+    "fi": null,
+    "sv": null
+   }
+  }
+ ]
+}

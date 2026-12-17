@@ -34,6 +34,14 @@ from custom_components.eduskunta.lobbying import (
 from custom_components.eduskunta.model import newest_first, summarize
 from custom_components.eduskunta.rollcall import parse_roll_call
 from custom_components.eduskunta.sessions import PlenarySession, session_status
+from custom_components.eduskunta.work import (
+    INITIATIVE_FIELDS,
+    initiatives_query,
+    parse_initiative,
+    parse_speech,
+    speeches_query,
+    summarize_initiatives,
+)
 
 
 async def main() -> None:
@@ -112,6 +120,37 @@ async def main() -> None:
         print(
             f"Lobbying {lobby_term.start}..{lobby_term.end}: {lobbied}/{len(members)} members, "
             f"{sum(c.count for c in contacts.values())} contacts"
+        )
+
+        # A backbencher who speaks and files questions (ministers file none).
+        active = "1432" if any(m["id"] == "1432" for m in members) else person
+        speeches = [
+            parse_speech(r, "fi")
+            for r in await client.async_search(
+                "puheenvuoro", speeches_query(active), "aloitushetki", 5
+            )
+        ]
+        speech_count = await client.async_search_count(
+            "puheenvuoro", speeches_query(active, term.isoformat())
+        )
+        assert speeches and speech_count, f"no speeches for {active}"
+        assert speeches[0]["start"] and speeches[0]["excerpt"], speeches[0]
+        print(f"Speeches of {active}: {speech_count} this term, latest {speeches[0]['start']}")
+        items = [
+            parse_initiative(r, "fi")
+            for r in await client.async_search(
+                "valtiopaivaasia",
+                initiatives_query(active, term.isoformat()),
+                "laadintapvm",
+                1000,
+                INITIATIVE_FIELDS,
+            )
+        ]
+        summary = summarize_initiatives(items)
+        assert summary["total"] > 0, f"no initiatives for {active}"
+        print(
+            f"Initiatives of {active}: {summary['counts']}, "
+            f"answered {summary['answered_questions']}"
         )
 
         wiki = parse_wikidata(

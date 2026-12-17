@@ -416,6 +416,46 @@ def _background_attrs(
     return data
 
 
+def _speeches(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
+    data = d.speeches.get(person or "")
+    return data.get("term") if data else None
+
+
+def _speeches_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    data = d.speeches.get(person or "")
+    if not data:
+        return {}
+    latest = data.get("latest") or []
+    return {
+        "term_start": d.term_start.isoformat(),
+        "last_12_months": data.get("year"),
+        "last_speech": latest[0]["start"] if latest else None,
+        "speeches": latest,
+    }
+
+
+def _initiatives(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
+    data = d.initiatives.get(person or "")
+    return data.get("total") if data else None
+
+
+def _initiatives_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    data = d.initiatives.get(person or "")
+    if not data:
+        return {}
+    return {
+        "term_start": d.term_start.isoformat(),
+        **(data.get("counts") or {}),
+        "answered_questions": data.get("answered_questions"),
+        "pending": data.get("pending"),
+        "latest": data.get("latest") or [],
+    }
+
+
 def _lobbying(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
     terms = d.lobbying.get(person or "")
     return terms[0].count if terms else None
@@ -497,6 +537,20 @@ MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         detailed=True,
         value_fn=_funding,
         attrs_fn=_funding_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="speeches",
+        state_class=SensorStateClass.TOTAL,
+        detailed=True,
+        value_fn=_speeches,
+        attrs_fn=_speeches_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="initiatives",
+        state_class=SensorStateClass.TOTAL,
+        detailed=True,
+        value_fn=_initiatives,
+        attrs_fn=_initiatives_attrs,
     ),
     EduskuntaSensorDescription(
         key="background",
@@ -588,5 +642,7 @@ class EduskuntaDetailSensor(EduskuntaSensor):
             "education",
             "career",
             "social",
+            "speeches",
+            "latest",
         }
     )

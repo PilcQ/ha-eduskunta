@@ -35,6 +35,9 @@ FUNDING_INTERVAL: Final = timedelta(days=7)
 # Lobbying contacts (avoimuusrekisteri.fi): half-year terms kept, refreshed weekly.
 LOBBYING_TERMS: Final = 2
 LOBBYING_INTERVAL: Final = timedelta(days=7)
+# Speeches are checked like agendas; initiatives and questions every few hours.
+SPEECH_INTERVAL: Final = timedelta(minutes=30)
+INITIATIVE_INTERVAL: Final = timedelta(hours=3)
 # Background links from Wikidata, refreshed weekly.
 WIKIDATA_INTERVAL: Final = timedelta(days=7)
 DOCUMENT_URL: Final = "https://www.eduskunta.fi/valtiopaivaasiakirjat/{}"
@@ -56,3 +59,5 @@ API_BALLOT: Final = {YES: "Jaa", NO: "Ei", BLANK: "Tyhjää", ABSENT: "Poissa"}
 
 EVENT_NEW_VOTE: Final = "eduskunta_new_vote"
 EVENT_MEMBER_VOTE: Final = "eduskunta_member_vote"
+EVENT_MEMBER_SPEECH: Final = "eduskunta_member_speech"
+EVENT_MEMBER_INITIATIVE: Final = "eduskunta_member_initiative"

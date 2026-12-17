@@ -100,6 +100,12 @@
       },
       "background": {
         "name": "Background"
+      },
+      "speeches": {
+        "name": "Speeches this term"
+      },
+      "initiatives": {
+        "name": "Initiatives and questions this term"
       }
     },
     "binary_sensor": {
