@@ -28,6 +28,8 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Whole chamber:** latest vote result (for example `105–78`), its time, group majorities and the five votes before it, and the chamber's average attendance.
 - **Close vote** binary sensor that turns on when the Yes–No margin is under a threshold you choose (default 10).
 - **Absence reasons:** from each session's roll call (*nimenhuuto*): present, arrived late (with the time), or away on parliamentary duty, for a personal reason or with no reason recorded, plus how many of the last 20 sessions the MP missed.
+- **Declarations of interest:** positions of trust, paid positions, holdings, debts, income outside the mandate and reported gifts and trips, as the MP has declared them to Parliament.
+- **Campaign funding:** the MP's disclosure for the latest parliamentary election from the National Audit Office (vaalirahoitusvalvonta.fi): total costs, how the campaign was funded and every donor of at least €1,500.
 - **Session breaks:** a binary sensor tells when Parliament is on a break (Christmas, summer, autumn, Easter…), from when to when and how many days are left, and a sensor shows the date of the next plenary session.
 - **Events for automations:** `eduskunta_new_vote` for every new plenary vote and `eduskunta_member_vote` for each followed MP.
 - **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
@@ -79,6 +81,8 @@ Change the members later under **Configure**. On the first start the integration
 | Present in latest vote | on / off | |
 | Voted against own group | on / off | `ballot`, `group_majority` |
 | Latest roll call | present / late / absent_duty / absent_personal / absent | `date`, `arrived`, `report_url`, `roll_calls`, `count_present`, `count_late`, `count_absent_duty`, `count_absent_personal`, `count_absent`, `away_share`, `last_absence` |
+| Declared interests | number of declared items | `year`, `interests` (headings with items), `income`, `gifts` (giver, description, value, year), `gift_count`, `source_url` |
+| Campaign costs | € | `election`, `declared`, `total_costs`, `total_funding`, `own_funds`, `loans`, `private_persons`, `companies`, `party`, `party_associations`, `other`, `mediated`, `donors` (name, amount, source), `donor_count`, `support_group`, `submitted`, `source_url` |
 | Attendance (12 months) | % | `present`, `absent`, `chamber_average` |
 | Attendance (electoral term) | % | `yes_share`, `no_share`, `blank_share`, `absent_share`, `term_start` |
 | Party-line deviation (12 months) | % | `deviations`, `comparable_votes`, `last_deviation` |
@@ -87,6 +91,10 @@ Change the members later under **Configure**. On the first start the integration
 **Absence reasons.** Each plenary session starts with a roll call, and its report lists the members who were away with a reason code: *e* = a task related to parliamentary work (for example a committee trip), *h* = a personal reason (illness, family, holiday and so on), no code = no reason recorded (often ministers). Members who arrived after the roll call are listed with the time. The report is published the evening after the session. Parliament does not publish anything more detailed, such as holidays or travel plans.
 
 **MP photo.** Each followed MP's *Parliamentary group* sensor uses the official portrait from eduskunta.fi as its entity picture, so it shows up wherever Home Assistant shows entity pictures (entity lists, the more-info dialog, picture cards). The address is `https://www.eduskunta.fi/api/memberImages/{member_id}/jpg`, the same image as on the MP's profile page, and is also in the `photo_url` attribute, for example for a picture-entity card or a template. The member card shows it next to the name (`show_photo: false` hides it). The image is loaded by your browser straight from eduskunta.fi, so no photos are stored in Home Assistant.
+
+**Declarations of interest.** Parliament publishes each MP's declarations of interest (*sidonnaisuudet*) and reported gifts in the MP's profile. The integration groups them by heading in your language (Finnish, Swedish or English) and leaves out headings with nothing to declare. Gifts are itemised in Finnish only. The long lists are not stored in the recorder database.
+
+**Campaign funding.** Everyone elected to Parliament must disclose the funding of their election campaign to the National Audit Office, which publishes the disclosures as open data. The integration downloads the files of the latest parliamentary election once a week and matches each followed MP by name. After the 2027 election it switches to the new files automatically. An MP who entered Parliament later as a deputy may have no disclosure; then `declared` is `false`. Donors are named only from €1,500 upwards, as the law requires.
 
 **How deviations are counted:** for each vote, the group majority is the most common of Yes / No / Blank among the group's members who voted. A vote counts when the MP voted and the group had a clear majority (no tie, at least two members voting). Votes where the MP was absent are left out.
 
@@ -108,7 +116,7 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 type: custom:eduskunta-chamber-card
 ```
 
-Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the declarations of interest and the campaign funding, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 
 ## Automation examples
 

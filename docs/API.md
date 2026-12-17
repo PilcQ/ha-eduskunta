@@ -74,3 +74,11 @@ Gaps between sessions 2023–2026: Christmas break from about 20.12 to the first
 ## Roll calls (absence reasons)
 
 Each plenary session starts with a roll call. Its report is a document of type `Nimenhuutoraportti` (search category `asiakirja`, sorted by `laadintapvm`), published the evening after the session. `GET /asiakirjat/edktunnus/{edktunnus}/html` returns it as HTML: a paragraph "Nimenhuudossa merkittiin täysistunnosta poissa oleviksi…" followed by the absent members, then "Nimenhuudon jälkeen ilmoittautui…" with the members who arrived later. Each member is a `span.Henkilo` with a link `/kansanedustajat/{henkilönumero}` and `span.LisatietoTeksti` items: the group, then `(e)` (task related to parliamentary work), `(h)` (personal reason), nothing (no reason recorded) or the arrival time such as `(10.15)`.
+
+## Declarations of interest
+
+`GET /kansanedustajat/{henkilonro}` has `sidonnaisuudet` with `fi`, `sv` and `en` lists of `{sidonta, ryhmaotsikko, vuosi, ilmoitusTyyppi, jarjestys}`. `ilmoitusTyyppi` is `sidonnaisuusilmoitus` (interests), `tuloilmoitus` (income) or `lahjailmoitus` (gifts, text in Finnish: "Ilmoitettu: … Antaja: … Kuvaus: …, 1 195,00 euroa. Käyttöaika: …"). Headings with nothing to declare have "Ei ilmoitettavia …" / "Inga … att anmäla".
+
+## Campaign funding (vaalirahoitusvalvonta.fi)
+
+Open CSV files per election under `https://www.vaalirahoitusvalvonta.fi/fi/index/vaalirahoitus/haetietoavaalirahoitusilmoituksista/tutkitietoaineistoja/eduskuntavaalit{year}/`: `E_VI_eduskuntavaalit{year}.csv` (one row per disclosure) and `RAHOITUSRIVIT_E_VI_eduskuntavaalit{year}.csv` (donors of at least €1,500, with the form section 2.1–2.8). Separator `;`, quote `'`, UTF-8, decimal comma. A missing election answers HTTP 404. 2023: 273 disclosures; 192 of the 200 current MPs match by last name and first name (the rest entered later as deputies).
