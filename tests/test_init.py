@@ -19,11 +19,13 @@ from pytest_homeassistant_custom_component.common import (
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.eduskunta.broadcast import BROADCAST_PAGE
 from custom_components.eduskunta.const import (
     API_BASE,
     CONF_CLOSE_MARGIN,
     CONF_MEMBERS,
     DOMAIN,
+    EVENT_BROADCAST_STARTED,
     EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
@@ -36,6 +38,7 @@ from .conftest import (
     member_payload,
     search_payload,
 )
+from .test_broadcast import make_page
 
 SEARCH = f"{API_BASE}/search"
 COUNT = f"{API_BASE}/search/count"
@@ -110,7 +113,10 @@ COMMITTEE_AGENDA = {
 WORK = json.loads((FIXTURES / "work.json").read_text("utf-8"))
 
 
-def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict], speeches: int = 1) -> None:
+def mock_api(
+    aioclient_mock: AiohttpClientMocker, votes: list[dict], speeches: int = 1, live: int = 0
+) -> None:
+    aioclient_mock.get(BROADCAST_PAGE, text=make_page(plenary_state=live))
     payload = search_payload(votes)
     payload["results"] += [
         {"type": "Puheenvuoro", "puheenvuoro": s} for s in WORK["speeches"][-speeches:]
@@ -391,6 +397,31 @@ async def test_new_speech_fires_event(
     assert events[0].data["member"] == "Marko Kilpi"
     assert events[0].data["id"] == "PUH 133/2026/3.2/1/1"
     assert events[0].data["matter"] == "HE 280/2026 vp"
+
+
+async def test_live_broadcast(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    mock_api(aioclient_mock, [OLDER], live=3)
+    await _setup(hass)
+    state = hass.states.get("binary_sensor.eduskunta_live_broadcast")
+    assert state.state == "off"
+    assert state.attributes["next"]["url"].endswith("/taysistunnot/taysistunto-135-2026")
+    events = async_capture_events(hass, EVENT_BROADCAST_STARTED)
+
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, [OLDER], live=0)
+    frozen.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    state = hass.states.get("binary_sensor.eduskunta_live_broadcast")
+    assert state.state == "on"
+    assert state.attributes["title"] == "Täysistunto 17.12.2026 klo 10"
+    assert state.attributes["channel"] == "plenary"
+    assert state.attributes["next"]["url"].endswith("taysistunto-136-2026")
+    assert len(events) == 1
+    assert events[0].data["url"].endswith("taysistunto-135-2026")
 
 
 async def test_history_is_stored(

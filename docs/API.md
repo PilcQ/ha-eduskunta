@@ -115,3 +115,7 @@ The HTML (`GET /asiakirjat/edktunnus/{id}/html`) lists items as `div.Asiakohta` 
 ## Speakers
 
 `POST /aggregations/unique-by` with `{category: "puheenvuoro", agg: {unique: {terms: ["puhuja.henkilonro", "puhuja.etunimi", "puhuja.sukunimi", "puhuja.eduskuntaryhma_tunnus"], filter: {and: [{property: "aloitushetki", fromDate: "2026-11-17"}]}}}}` returns `results[] {key: {puhujaHenkilonro, puhujaEtunimi, puhujaSukunimi, puhujaEduskuntaryhma_tunnus}, docCount}`. A top-level `expression` is ignored by aggregations, so the period must be in `unique.filter`. The group comes as `KOK01~KANSALLISEN KOKOOMUKSEN EDUSKUNTARYHMÄ`.
+
+## Live broadcasts
+
+verkkolahetys.eduskunta.fi (Videosync) has no public API. Its front page `GET https://verkkolahetys.eduskunta.fi/fi` (~300 kB, also `/sv`) is rendered on the server, and the event list is in the React Server Components payload: decode each `self.__next_f.push([1, "…"])` string (a JSON string literal), join them, and find the objects starting `{"id":"…","name":"Eduskunta-kanava"`. The one whose `children[].events` are lists has the channels (`slug`: `taysistunnot`, `valiokuntien-tilaisuudet`, `seminaarit`, `tiedotustilaisuudet`, `esittelyvideot`, `eduskuntaryhmat`) with their newest events: `{id, title: "fi | sv", state, publishingDate: "$D<UTC ISO>", urlName, previewImg}`. `state` 0 is live, 3 upcoming and 1 a recording. The watch page is `https://verkkolahetys.eduskunta.fi/{fi|sv}/{slug}/{urlName}` and images are under `https://cdn.videosync.fi`.

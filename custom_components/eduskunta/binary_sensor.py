@@ -10,6 +10,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity, BinarySen
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .broadcast import LIVE, UPCOMING, public
 from .const import ABSENT
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
@@ -75,9 +76,31 @@ def _break_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> di
     return session_attributes(d)
 
 
+def _live(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> bool | None:
+    if not d.broadcasts:
+        return None
+    return any(e["state"] == LIVE for e in d.broadcasts)
+
+
+def _live_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    lang = c.ui_language
+    live = [public(e, lang) for e in d.broadcasts if e["state"] == LIVE]
+    upcoming = sorted(
+        (e for e in d.broadcasts if e["state"] == UPCOMING and e["start"]),
+        key=lambda e: e["start"],
+    )
+    attrs: dict[str, Any] = {}
+    if live:
+        attrs.update(live[0])
+    attrs["live"] = live
+    attrs["next"] = public(upcoming[0], lang) if upcoming else None
+    return attrs
+
+
 CHAMBER_BINARY: tuple[EduskuntaBinaryDescription, ...] = (
     EduskuntaBinaryDescription(key="close_vote", value_fn=_close, attrs_fn=_close_attrs),
     EduskuntaBinaryDescription(key="session_break", value_fn=_on_break, attrs_fn=_break_attrs),
+    EduskuntaBinaryDescription(key="live_broadcast", value_fn=_live, attrs_fn=_live_attrs),
 )
 
 MEMBER_BINARY: tuple[EduskuntaBinaryDescription, ...] = (

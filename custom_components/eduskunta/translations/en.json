@@ -158,6 +158,13 @@
             }
           }
         }
+      },
+      "live_broadcast": {
+        "name": "Live broadcast",
+        "state": {
+          "on": "Live",
+          "off": "Off air"
+        }
       }
     }
   }

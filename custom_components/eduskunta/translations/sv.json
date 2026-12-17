@@ -158,6 +158,13 @@
             }
           }
         }
+      },
+      "live_broadcast": {
+        "name": "Direktsändning",
+        "state": {
+          "on": "Direkt",
+          "off": "Ingen sändning"
+        }
       }
     }
   }

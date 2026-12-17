@@ -96,6 +96,12 @@
         "state": {
           "on": "mdi:beach"
         }
+      },
+      "live_broadcast": {
+        "default": "mdi:television-off",
+        "state": {
+          "on": "mdi:broadcast"
+        }
       }
     }
   }

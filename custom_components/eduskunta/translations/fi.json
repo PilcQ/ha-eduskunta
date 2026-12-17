@@ -158,6 +158,13 @@
             }
           }
         }
+      },
+      "live_broadcast": {
+        "name": "Suora lähetys",
+        "state": {
+          "on": "Suorana",
+          "off": "Ei lähetystä"
+        }
       }
     }
   }

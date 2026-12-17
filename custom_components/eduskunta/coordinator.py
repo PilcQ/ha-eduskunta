@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import EduskuntaClient, EduskuntaError
 from .background import SPARQL_URL, build_query, parse_wikidata
+from .broadcast import BROADCAST_PAGE, LIVE, parse_broadcasts, public
 from .chamber import (
     ITEMS_KEPT,
     MEETING_FIELDS,
@@ -35,6 +36,7 @@ from .const import (
     DEFAULT_CLOSE_MARGIN,
     DEFAULT_TERM_START,
     DOMAIN,
+    EVENT_BROADCAST_STARTED,
     EVENT_MEMBER_INITIATIVE,
     EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
@@ -131,6 +133,7 @@ class EduskuntaData:
     speakers_since: str | None = None
     speakers_total: int | None = None
     initiatives: dict[str, dict[str, Any]] = field(default_factory=dict)
+    broadcasts: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -182,6 +185,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._speakers_since: str | None = None
         self._speakers_at: datetime | None = None
         self._speakers_total: int | None = None
+        self._broadcasts: list[dict[str, Any]] | None = None
         self._speeches_at: datetime | None = None
         self._initiatives: dict[str, dict[str, Any]] = {}
         self._initiatives_at: datetime | None = None
@@ -386,6 +390,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             _LOGGER.warning("Eduskunta API update failed, keeping old data: %s", err)
             new = []
 
+        await self._async_fetch_broadcasts()
         self._prune()
         self._schedule_save()
         if self._announce:
@@ -419,6 +424,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             speakers_total=self._speakers_total,
             speeches={p: self._speeches[p] for p in self.members if p in self._speeches},
             initiatives={p: self._initiatives[p] for p in self.members if p in self._initiatives},
+            broadcasts=list(self._broadcasts or []),
             wikidata={p: self._wikidata[p] for p in self.members if p in self._wikidata},
             lobbying={p: self._lobbying[p] for p in self.members if p in self._lobbying},
             roll_calls=sorted(
@@ -575,6 +581,25 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                         )
             summary["ids"] = [i["id"] for i in items if i["id"]]
             self._initiatives[person] = summary
+
+    async def _async_fetch_broadcasts(self) -> None:
+        """Live and upcoming broadcasts; fires an event when one goes live."""
+        try:
+            page = await self.client.async_external_text(BROADCAST_PAGE)
+        except EduskuntaError as err:
+            _LOGGER.debug("Broadcast page not available: %s", err)
+            return
+        events = parse_broadcasts(page or "")
+        if not events:
+            return
+        if self._broadcasts is not None:
+            was_live = {e["id"] for e in self._broadcasts if e["state"] == LIVE}
+            for event in events:
+                if event["state"] == LIVE and event["id"] not in was_live:
+                    self.hass.bus.async_fire(
+                        EVENT_BROADCAST_STARTED, public(event, self.ui_language)
+                    )
+        self._broadcasts = events
 
     async def _async_fetch_wikidata(self) -> None:
         """Background links (website, social accounts, Wikipedia) of followed members."""

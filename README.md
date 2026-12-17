@@ -36,7 +36,8 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Speeches:** how many plenary speeches the MP has given this term and in the last 12 months, and the newest five with time, type, topic and an excerpt. Updated within half an hour.
 - **Initiatives and written questions:** everything the MP has filed as first signer this term (written questions, legislative, action, budget and debate initiatives), how many questions were answered, and the newest items with their status.
 - **Whole chamber:** the agenda of the next plenary session, every committee meeting of the next two weeks (with your MPs' committees marked) and the most active speakers of the last 30 days.
-- **Events for automations:** `eduskunta_new_vote` for every new plenary vote, `eduskunta_member_vote` for each followed MP, `eduskunta_member_speech` when a followed MP speaks and `eduskunta_member_initiative` when they file an initiative or a question.
+- **Live broadcasts:** a binary sensor that is on while Parliament is live on [verkkolahetys.eduskunta.fi](https://verkkolahetys.eduskunta.fi) (plenary sessions, Thursday question time, public committee hearings, seminars, press conferences), with the title, the link to watch it and the next scheduled broadcast. The chamber card shows a pulsing **SUORA** badge with a **Katso** button.
+- **Events for automations:** `eduskunta_new_vote` for every new plenary vote, `eduskunta_member_vote` for each followed MP, `eduskunta_member_speech` when a followed MP speaks, `eduskunta_member_initiative` when they file an initiative or a question, and `eduskunta_broadcast_started` when a live broadcast begins.
 - **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
 - **Languages:** Finnish, Swedish and English. Vote titles follow your Home Assistant language (Swedish or Finnish).
 
@@ -78,10 +79,13 @@ Change the members later under **Configure**. On the first start the integration
 | Plenary agenda | number of items | `agenda`, `date`, `time`, `url`, `items` (number, title, matter, matter_url, stage, note) |
 | Committee meetings | meetings in the next 2 weeks | `days_ahead`, `meetings` (body, id, date, time, url, item_count, items, followed_members) |
 | Speeches in the last 30 days | count | `since`, `speakers` (top 10: member_id, name, group, count, followed) |
+| Live broadcast | on / off | `title`, `channel` (plenary, committee, seminar, press, group, video), `start`, `url`, `image`, `live` (all live broadcasts), `next` (the next scheduled broadcast) |
 
 **How the session status works.** Every plenary session gets an agenda (*päiväjärjestys*, for example *PJ 135/2026 vp*), published the day before. The integration reads the agendas: the last one tells when Parliament last sat and a newer one when it sits next. More than a week without a session is a break. When the next agenda is not out yet, the end is estimated from Parliament's yearly rhythm and `next_session_estimated` is `true`: after the Christmas break the spring session opens on the first Tuesday of February, and after the summer break plenary sessions resume on the first Tuesday of September. The estimate is replaced by the real date as soon as the agenda is published.
 
 **Plenary agenda, committee meetings and speakers.** The *Plenary agenda* sensor lists the items of today's or the next plenary session: the matter, its title and the stage, for example *Toinen käsittely*. *Committee meetings* lists every committee meeting of the next two weeks from the committees' own agendas (*esityslista*), which are often published weeks ahead, and marks the meetings of committees your followed MPs sit on. *Speeches in the last 30 days* counts all plenary speeches and lists the ten most active speakers; committee chairs presenting their reports (for example the budget) naturally rank high. Agendas are checked every 30 minutes and the speaker statistics every three hours.
+
+**Live broadcasts.** Parliament streams every plenary session (including Thursday's question time) and the committee hearings it decides to make public on verkkolahetys.eduskunta.fi. The site has no public API, so the integration reads the broadcast list from the site's front page on every update (every 10 minutes) and turns *Live broadcast* on while one is on air. The link opens the broadcast in Finnish, or in Swedish when Home Assistant uses Swedish.
 
 ### Each followed member
 
@@ -136,7 +140,7 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 type: custom:eduskunta-chamber-card
 ```
 
-Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the newest speeches, the initiatives and written questions, the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, a red **SUORA · Täysistunto** chip while the plenary session is on air, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the newest speeches, the initiatives and written questions, the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows a red **SUORA** badge with the broadcast's title and a **Katso** button while Parliament is live (and otherwise the next scheduled broadcast in one quiet line), whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 
 ## Automation examples
 
@@ -233,11 +237,29 @@ actions:
       message: "{{ trigger.event.data.title }}: {{ trigger.event.data.excerpt }}"
 ```
 
-Event data: `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
+Get a notification with a link when the plenary session goes live:
+
+```yaml
+alias: Eduskunta is live
+triggers:
+  - trigger: event
+    event_type: eduskunta_broadcast_started
+    event_data:
+      channel: plenary
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      title: "Eduskunta live: {{ trigger.event.data.title }}"
+      message: "Tap to watch."
+      data:
+        url: "{{ trigger.event.data.url }}"
+```
+
+Event data: `eduskunta_broadcast_started` has `title`, `channel`, `start`, `url`, `image`. `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
 
 ## Roadmap
 
-Version 2 is complete. Ideas are welcome as issues. See [docs/API.md](docs/API.md) for how the data is fetched.
+Version 2 is complete, and live broadcasts were added in 0.5.0. Ideas are welcome as issues. See [docs/API.md](docs/API.md) for how the data is fetched.
 
 ## Contributing
 
