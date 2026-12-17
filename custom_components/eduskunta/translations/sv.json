@@ -178,6 +178,7 @@
         "vote": "Varje omröstning av en följd ledamot (hur hen röstade, resultatet och gruppens linje)",
         "deviation": "Bara när en följd ledamot röstar mot sin grupps linje",
         "close_vote": "Jämna omröstningar",
+        "speaking": "En följd ledamot talar nu i direktsändningen (genast)",
         "speech": "En följd ledamot håller ett anförande",
         "initiative": "En följd ledamot lämnar en motion eller ett spörsmål",
         "broadcast": "En direktsändning börjar (plenum, frågestund, offentlig utfrågning)"

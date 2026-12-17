@@ -20,6 +20,7 @@ from custom_components.eduskunta.broadcast import (
     BROADCAST_PAGE,
     broadcast_url,
     parse_broadcasts,
+    parse_live_session,
     parse_stream_url,
 )
 from custom_components.eduskunta.chamber import (
@@ -209,9 +210,11 @@ async def main() -> None:
         states = {s: sum(1 for b in broadcasts if b["state"] == s) for s in ("live", "upcoming")}
         # Watch pages of live broadcasts and recordings carry the player's HLS address.
         recording = next(b for b in broadcasts if b["state"] == "recording")
-        stream = parse_stream_url(
-            await client.async_external_text(broadcast_url(recording, "fi")) or ""
-        )
+        watch_page = await client.async_external_text(broadcast_url(recording, "fi")) or ""
+        stream = parse_stream_url(watch_page)
+        session = parse_live_session(watch_page)
+        assert session and session["speeches"] > 0, "no speeches on the plenary watch page"
+        print(f"Session of {recording['path']}: {session['speeches']} speeches")
         assert stream and stream.endswith(".m3u8"), f"no stream address for {recording['path']}"
         print(f"Stream of {recording['path']}: {stream}")
         print(f"Broadcasts: {len(broadcasts)} listed, {states}, newest {broadcasts[0]['title']}")

@@ -13,6 +13,7 @@ import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -25,6 +26,7 @@ from .broadcast import (
     RECORDING,
     broadcast_url,
     parse_broadcasts,
+    parse_live_session,
     parse_stream_url,
     public,
 )
@@ -48,6 +50,7 @@ from .const import (
     DOMAIN,
     EVENT_BROADCAST_STARTED,
     EVENT_MEMBER_INITIATIVE,
+    EVENT_MEMBER_SPEAKING,
     EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
@@ -55,6 +58,7 @@ from .const import (
     FUNDING_INTERVAL,
     INITIATIVE_INTERVAL,
     LATEST_COUNT,
+    LIVE_SPEAKER_INTERVAL,
     LOBBYING_INTERVAL,
     LOBBYING_TERMS,
     MATTER_URL,
@@ -145,6 +149,7 @@ class EduskuntaData:
     speakers_total: int | None = None
     initiatives: dict[str, dict[str, Any]] = field(default_factory=dict)
     broadcasts: list[dict[str, Any]] = field(default_factory=list)
+    live_session: dict[str, Any] | None = None
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -198,6 +203,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._speakers_total: int | None = None
         self._broadcasts: list[dict[str, Any]] | None = None
         self._streams: dict[str, str | None] = {}
+        self._live_session: dict[str, Any] | None = None
+        self._live_unsub: Any = None
+        self._live_busy = False
         self._speeches_at: datetime | None = None
         self._initiatives: dict[str, dict[str, Any]] = {}
         self._initiatives_at: datetime | None = None
@@ -314,6 +322,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
 
     async def async_shutdown(self) -> None:
         """Save the vote history right away when the entry unloads."""
+        self._stop_live_polling()
         await super().async_shutdown()
         if self._loaded:
             await self._store.async_save(self._data_to_store())
@@ -437,6 +446,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             speeches={p: self._speeches[p] for p in self.members if p in self._speeches},
             initiatives={p: self._initiatives[p] for p in self.members if p in self._initiatives},
             broadcasts=list(self._broadcasts or []),
+            live_session=self._live_session,
             wikidata={p: self._wikidata[p] for p in self.members if p in self._wikidata},
             lobbying={p: self._lobbying[p] for p in self.members if p in self._lobbying},
             roll_calls=sorted(
@@ -628,6 +638,72 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                         EVENT_BROADCAST_STARTED, public(event, self.ui_language)
                     )
         self._broadcasts = events
+        plenary = self._live_plenary()
+        if plenary is None:
+            self._stop_live_polling()
+            self._live_session = None
+        else:
+            await self._async_fetch_live_session()
+            if self._live_unsub is None:
+                self._live_unsub = async_track_time_interval(
+                    self.hass, self._async_live_tick, LIVE_SPEAKER_INTERVAL
+                )
+
+    def _live_plenary(self) -> dict[str, Any] | None:
+        return next(
+            (e for e in self._broadcasts or [] if e["state"] == LIVE and e["channel"] == "plenary"),
+            None,
+        )
+
+    def _stop_live_polling(self) -> None:
+        if self._live_unsub is not None:
+            self._live_unsub()
+            self._live_unsub = None
+
+    async def _async_live_tick(self, _now: datetime) -> None:
+        if self._live_busy:
+            return
+        before = self._live_session
+        await self._async_fetch_live_session()
+        if self._live_session != before and self.data is not None:
+            self.async_set_updated_data(self._snapshot())
+
+    async def _async_fetch_live_session(self) -> None:
+        """The current speaker and item of a live plenary session."""
+        plenary = self._live_plenary()
+        if plenary is None:
+            return
+        self._live_busy = True
+        try:
+            page = await self.client.async_external_text(broadcast_url(plenary, "fi"))
+        except EduskuntaError as err:
+            _LOGGER.debug("Live session not available: %s", err)
+            return
+        finally:
+            self._live_busy = False
+        session = parse_live_session(page or "", self.ui_language)
+        if session is None:
+            return
+        old = (self._live_session or {}).get("speaker") or {}
+        new = session.get("speaker") or {}
+        # Not announced on startup: the speech may have begun long before Home Assistant did.
+        if (
+            self.data is not None
+            and new
+            and new.get("member_id") in self.members
+            and (new.get("member_id"), new.get("started"))
+            != (old.get("member_id"), old.get("started"))
+        ):
+            self.hass.bus.async_fire(
+                EVENT_MEMBER_SPEAKING,
+                {
+                    **new,
+                    "member": self.member_name(new["member_id"]),
+                    "topic": (session.get("topic") or {}).get("title"),
+                    "url": broadcast_url(plenary, self.ui_language),
+                },
+            )
+        self._live_session = session
 
     async def _async_fetch_wikidata(self) -> None:
         """Background links (website, social accounts, Wikipedia) of followed members."""

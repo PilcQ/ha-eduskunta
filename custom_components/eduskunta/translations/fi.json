@@ -178,6 +178,7 @@
         "vote": "Jokainen seuratun edustajan äänestys (miten äänesti, tulos ja ryhmän linja)",
         "deviation": "Vain kun seurattu edustaja äänestää ryhmänsä linjaa vastaan",
         "close_vote": "Tiukat äänestykset",
+        "speaking": "Seurattu edustaja puhuu nyt suorassa lähetyksessä (heti)",
         "speech": "Seurattu edustaja pitää puheenvuoron",
         "initiative": "Seurattu edustaja jättää aloitteen tai kysymyksen",
         "broadcast": "Suora lähetys alkaa (täysistunto, kyselytunti, julkinen kuuleminen)"

@@ -74,3 +74,6 @@ EVENT_MEMBER_VOTE: Final = "eduskunta_member_vote"
 EVENT_MEMBER_SPEECH: Final = "eduskunta_member_speech"
 EVENT_MEMBER_INITIATIVE: Final = "eduskunta_member_initiative"
 EVENT_BROADCAST_STARTED: Final = "eduskunta_broadcast_started"
+EVENT_MEMBER_SPEAKING: Final = "eduskunta_member_speaking"
+# While a plenary session is live, the current speaker is checked this often.
+LIVE_SPEAKER_INTERVAL: Final = timedelta(seconds=45)

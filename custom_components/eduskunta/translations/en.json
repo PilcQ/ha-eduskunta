@@ -178,6 +178,7 @@
         "vote": "Every vote of a followed MP (how they voted, the result and the group line)",
         "deviation": "Only when a followed MP votes against their group's line",
         "close_vote": "Close votes",
+        "speaking": "A followed MP is speaking now, live (right away)",
         "speech": "A followed MP gives a speech",
         "initiative": "A followed MP files an initiative or a question",
         "broadcast": "A live broadcast starts (plenary, question time, public hearing)"

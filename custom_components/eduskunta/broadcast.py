@@ -109,6 +109,71 @@ def parse_stream_url(page: str) -> str | None:
     return f"https:{url}" if url.startswith("//") else url
 
 
+_SESSION = re.compile(r'\{"id":"[0-9a-f]{24}","createdAt":"[^"]*","event":"[0-9a-f]{24}","plenum":')
+PHOTO_URL = "https://www.eduskunta.fi/api/memberImages/{}/jpg"
+
+
+def _text(value: Any, language: str) -> str:
+    if isinstance(value, dict):
+        lang = "sv" if language == "sv" else "fi"
+        return (value.get(lang) or value.get("fi") or "").strip()
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _defined(value: Any) -> Any:
+    return None if value == "$undefined" else value
+
+
+def parse_live_session(page: str, language: str = "fi") -> dict[str, Any] | None:
+    """Who is speaking now and which item is being handled, from a plenary watch page.
+
+    The page lists every speech of the session (``speakers``); the one without an end time
+    is the current speaker. ``topics`` are the agenda items, ``speakerRequests`` the queue.
+    """
+    payload = _payload(page)
+    match = _SESSION.search(payload)
+    if not match:
+        return None
+    try:
+        data, _ = json.JSONDecoder().raw_decode(payload, match.start())
+    except ValueError:
+        return None
+    speeches = [s for s in data.get("speakers") or [] if isinstance(s, dict)]
+    current = next(
+        (s for s in reversed(speeches) if not _defined(s.get("endTime")) and s.get("personNumber")),
+        None,
+    )
+    speaker = None
+    topic_id = None
+    if current:
+        person = str(current["personNumber"])
+        topic_id = current.get("topicId")
+        speaker = {
+            "member_id": person,
+            "name": f"{current.get('firstName', '')} {current.get('lastName', '')}".strip(),
+            "party": _text(current.get("party"), language),
+            "minister": _text(current.get("ministeriys"), language) or None,
+            "started": _start(current.get("timeStamp")),
+            "photo_url": PHOTO_URL.format(person),
+            "topic_id": topic_id,
+        }
+    topic = None
+    for row in data.get("topics") or []:
+        if isinstance(row, dict) and topic_id and row.get("topicId") == topic_id:
+            topic = {
+                "id": topic_id,
+                "title": _text(row.get("title"), language),
+                "stage": _text((row.get("content") or {}).get("kasittelyvaiheNimi"), language),
+            }
+    return {
+        "speaker": speaker,
+        "topic": topic,
+        "speeches": len(speeches),
+        "requests": len(data.get("speakerRequests") or []),
+        "ended": _defined(data.get("sessionEnded")) is not None,
+    }
+
+
 def broadcast_url(event: dict[str, Any], language: str) -> str:
     """Watch page of an event; the site has Finnish and Swedish versions."""
     lang = "sv" if language == "sv" else "fi"

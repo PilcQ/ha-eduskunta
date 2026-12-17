@@ -10,6 +10,7 @@ from custom_components.eduskunta.broadcast import (
     UPCOMING,
     broadcast_url,
     parse_broadcasts,
+    parse_live_session,
     parse_stream_url,
     public,
 )
@@ -116,17 +117,62 @@ def test_parse_nothing() -> None:
     assert parse_broadcasts('<script>self.__next_f.push([1,"broken"])</script>') == []
 
 
-def make_event_page() -> str:
-    """A watch page with the player's HLS address in the payload."""
-    payload = _compact(
+def make_event_page(speaker: str = "1432", ended: bool = False) -> str:
+    """A watch page with the player's HLS address and the live session in the payload."""
+    stream = _compact(
         {
             "liveChannel": {"id": "5bd6b88aceadec001ef9ae46"},
             "hlsUrl": "//eu-n-edk-streaming.videosync.fi/eduskunta_6/ngrp:stream1_all"
             "/playlist.m3u8",
-            "dvrHlsUrl": "$undefined",
         }
     )
-    return f"<html><script>self.__next_f.push([1,{json.dumps(payload)}])</script></html>"
+    session = _compact(
+        {
+            "id": "6b229a2ee7ead6b9c09c0f71",
+            "createdAt": "$D2026-12-16T14:03:26.427Z",
+            "event": "6b229a2e323ba33c9729948f",
+            "plenum": {"topics": {"number": 135}},
+            "sessionEnded": "$undefined",
+            "speakerRequests": [{"personNumber": 563}],
+            "speakers": [
+                {
+                    "endTime": 41986,
+                    "firstName": "Lauri",
+                    "lastName": "Lyly",
+                    "ministeriys": {"fi": "", "sv": ""},
+                    "party": {"fi": "sd", "sv": "sd"},
+                    "personNumber": 1511,
+                    "timeStamp": "$D2026-12-17T19:34:27.632Z",
+                    "topicId": "3.3",
+                },
+                {
+                    "endTime": 42100 if ended else "$undefined",
+                    "firstName": "Marko",
+                    "lastName": "Kilpi",
+                    "ministeriys": {"fi": "", "sv": ""},
+                    "party": {"fi": "kok", "sv": "saml"},
+                    "personNumber": int(speaker),
+                    "timeStamp": "$D2026-12-17T19:39:52.809Z",
+                    "topicId": "3.3",
+                },
+            ],
+            "topics": [
+                {
+                    "topicId": "3.3",
+                    "content": {"kasittelyvaiheNimi": {"fi": "Ainoa käsittely", "sv": "Enda"}},
+                    "title": {
+                        "fi": "Pääluokka 32 Työ- ja elinkeinoministeriön hallinnonala",
+                        "sv": "Huvudtitel 32",
+                    },
+                }
+            ],
+        }
+    )
+    pushes = "".join(
+        f"<script>self.__next_f.push([1,{json.dumps(part)}])</script>"
+        for part in (stream, f'1a:{{"state":{{"data":{session}}}}}')
+    )
+    return f"<html>{pushes}</html>"
 
 
 def test_parse_stream_url() -> None:
@@ -134,3 +180,20 @@ def test_parse_stream_url() -> None:
         "https://eu-n-edk-streaming.videosync.fi/eduskunta_6/ngrp:stream1_all/playlist.m3u8"
     )
     assert parse_stream_url("<html></html>") is None
+
+
+def test_parse_live_session() -> None:
+    session = parse_live_session(make_event_page())
+    assert session["speaker"]["name"] == "Marko Kilpi"
+    assert session["speaker"]["member_id"] == "1432"
+    assert session["speaker"]["party"] == "kok"
+    assert session["speaker"]["minister"] is None
+    assert session["speaker"]["photo_url"].endswith("/memberImages/1432/jpg")
+    assert session["speaker"]["started"] == "2026-12-17T19:39:52.809000+00:00"
+    assert session["topic"]["title"].startswith("Pääluokka 32")
+    assert session["topic"]["stage"] == "Ainoa käsittely"
+    assert session["speeches"] == 2
+    assert session["requests"] == 1
+    assert parse_live_session(make_event_page(), "sv")["speaker"]["party"] == "saml"
+    assert parse_live_session(make_event_page(ended=True))["speaker"] is None
+    assert parse_live_session("<html></html>") is None

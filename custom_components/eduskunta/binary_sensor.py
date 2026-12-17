@@ -98,6 +98,9 @@ def _live_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dic
         (e for e in d.broadcasts if e["state"] == RECORDING and e["channel"] == "plenary"), None
     )
     attrs["latest_recording"] = public(recording, lang) if recording else None
+    session = d.live_session if live else None
+    attrs["current_speaker"] = (session or {}).get("speaker")
+    attrs["current_item"] = (session or {}).get("topic")
     return attrs
 
 

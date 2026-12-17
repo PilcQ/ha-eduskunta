@@ -15,6 +15,7 @@ from homeassistant.core import Event, HomeAssistant, callback
 from .const import (
     EVENT_BROADCAST_STARTED,
     EVENT_MEMBER_INITIATIVE,
+    EVENT_MEMBER_SPEAKING,
     EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
@@ -26,12 +27,14 @@ NOTIFY_VOTE = "vote"
 NOTIFY_DEVIATION = "deviation"
 NOTIFY_CLOSE_VOTE = "close_vote"
 NOTIFY_SPEECH = "speech"
+NOTIFY_SPEAKING = "speaking"
 NOTIFY_INITIATIVE = "initiative"
 NOTIFY_BROADCAST = "broadcast"
 NOTIFY_KINDS = (
     NOTIFY_VOTE,
     NOTIFY_DEVIATION,
     NOTIFY_CLOSE_VOTE,
+    NOTIFY_SPEAKING,
     NOTIFY_SPEECH,
     NOTIFY_INITIATIVE,
     NOTIFY_BROADCAST,
@@ -48,6 +51,7 @@ TEXT: dict[str, dict[str, str]] = {
         "with": "Äänesti ryhmänsä linjan mukaan ({group}).",
         "close": "Tiukka äänestys {result}",
         "speech": "{member} puhui: {type}",
+        "speaking": "{member} puhuu nyt suorassa lähetyksessä",
         "initiative": "{member}: {type}",
         "live": "Eduskunta suorana",
         "watch": "Katso: {url}",
@@ -62,6 +66,7 @@ TEXT: dict[str, dict[str, str]] = {
         "with": "Röstade enligt gruppens linje ({group}).",
         "close": "Jämn omröstning {result}",
         "speech": "{member} talade: {type}",
+        "speaking": "{member} talar nu i direktsändningen",
         "initiative": "{member}: {type}",
         "live": "Riksdagen direkt",
         "watch": "Titta: {url}",
@@ -76,6 +81,7 @@ TEXT: dict[str, dict[str, str]] = {
         "with": "Followed the group line ({group}).",
         "close": "Close vote {result}",
         "speech": "{member} spoke: {type}",
+        "speaking": "{member} is speaking now, live",
         "initiative": "{member}: {type}",
         "live": "Eduskunta live",
         "watch": "Watch: {url}",
@@ -124,6 +130,14 @@ def compose(
         if NOTIFY_CLOSE_VOTE not in kinds or not d.get("close"):
             return None
         return tx["close"].format(result=d.get("result") or ""), _topic(d), None
+    if event_type == EVENT_MEMBER_SPEAKING:
+        if NOTIFY_SPEAKING not in kinds:
+            return None
+        url = d.get("url")
+        message = d.get("topic") or ""
+        if url:
+            message = f"{message}\n{tx['watch'].format(url=url)}".strip()
+        return tx["speaking"].format(member=d.get("member")), message, url
     if event_type == EVENT_MEMBER_SPEECH:
         if NOTIFY_SPEECH not in kinds:
             return None
@@ -179,6 +193,7 @@ def async_setup_notifications(
         for event_type in (
             EVENT_MEMBER_VOTE,
             EVENT_NEW_VOTE,
+            EVENT_MEMBER_SPEAKING,
             EVENT_MEMBER_SPEECH,
             EVENT_MEMBER_INITIATIVE,
             EVENT_BROADCAST_STARTED,

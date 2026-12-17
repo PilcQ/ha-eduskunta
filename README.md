@@ -72,7 +72,8 @@ Under **Configure** you can also pick one or more notify services (for example `
 - every vote of a followed MP: who, how (*Jaa / Ei / Tyhjää / Poissa*), on what, the overall result and whether they followed the group line
 - only votes against the group line
 - close votes
-- speeches of followed MPs
+- a followed MP is speaking right now in the live broadcast (with a watch link)
+- speeches of followed MPs (after the session, with an excerpt)
 - initiatives and written questions filed by followed MPs
 - the start of a live broadcast (plenary session, question time, public committee hearing)
 
@@ -93,13 +94,13 @@ Messages are in Finnish, Swedish or English like your Home Assistant, and tappin
 | Plenary agenda | number of items | `agenda`, `date`, `time`, `url`, `items` (number, title, matter, matter_url, stage, note) |
 | Committee meetings | meetings in the next 2 weeks | `days_ahead`, `meetings` (body, id, date, time, url, item_count, items, followed_members) |
 | Speeches in the last 30 days | count | `since`, `speakers` (top 10: member_id, name, group, count, followed) |
-| Live broadcast | on / off | `title`, `channel` (plenary, committee, seminar, press, group, video), `start`, `url`, `image`, `stream_url` (HLS), `live` (all live broadcasts), `next` (the next scheduled broadcast), `latest_recording` (the newest plenary recording with its `stream_url`) |
+| Live broadcast | on / off | `title`, `channel` (plenary, committee, seminar, press, group, video), `start`, `url`, `image`, `stream_url` (HLS), `live` (all live broadcasts), `next` (the next scheduled broadcast), `latest_recording` (the newest plenary recording with its `stream_url`), `current_speaker` (member_id, name, party, minister, started, photo_url) and `current_item` (id, title, stage) during a live plenary session |
 
 **How the session status works.** Every plenary session gets an agenda (*päiväjärjestys*, for example *PJ 135/2026 vp*), published the day before. The integration reads the agendas: the last one tells when Parliament last sat and a newer one when it sits next. More than a week without a session is a break. When the next agenda is not out yet, the end is estimated from Parliament's yearly rhythm and `next_session_estimated` is `true`: after the Christmas break the spring session opens on the first Tuesday of February, and after the summer break plenary sessions resume on the first Tuesday of September. The estimate is replaced by the real date as soon as the agenda is published.
 
 **Plenary agenda, committee meetings and speakers.** The *Plenary agenda* sensor lists the items of today's or the next plenary session: the matter, its title and the stage, for example *Toinen käsittely*. *Committee meetings* lists every committee meeting of the next two weeks from the committees' own agendas (*esityslista*), which are often published weeks ahead, and marks the meetings of committees your followed MPs sit on. *Speeches in the last 30 days* counts all plenary speeches and lists the ten most active speakers; committee chairs presenting their reports (for example the budget) naturally rank high. Agendas are checked every 30 minutes and the speaker statistics every three hours.
 
-**Live broadcasts.** Parliament streams every plenary session (including Thursday's question time) and the committee hearings it decides to make public on verkkolahetys.eduskunta.fi. The site has no public API, so the integration reads the broadcast list from the site's front page on every update (every 10 minutes) and turns *Live broadcast* on while one is on air. The link opens the broadcast in Finnish, or in Swedish when Home Assistant uses Swedish.
+**Live broadcasts.** Parliament streams every plenary session (including Thursday's question time) and the committee hearings it decides to make public on verkkolahetys.eduskunta.fi. The site has no public API, so the integration reads the broadcast list from the site's front page on every update (every 10 minutes) and turns *Live broadcast* on while one is on air. The link opens the broadcast in Finnish, or in Swedish when Home Assistant uses Swedish. While a plenary session is live, the integration also checks the session's watch page every 45 seconds for who is speaking now and which item is being handled, and fires `eduskunta_member_speaking` the moment one of your followed MPs takes the floor.
 
 ### Each followed member
 
@@ -296,7 +297,7 @@ actions:
         url: "{{ trigger.event.data.url }}"
 ```
 
-Event data: `eduskunta_broadcast_started` has `title`, `channel`, `start`, `url`, `image`. `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `matter_url`, `start`, `member_id`, `member`, `ballot`, `ballot_text` (Jaa / Ei / Tyhjää / Poissa in your Home Assistant language), `present`, `group`, `group_majority`, `group_majority_text`, `deviated`, `result` (for example `123–64`) and `passed`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
+Event data: `eduskunta_broadcast_started` has `title`, `channel`, `start`, `url`, `image`, `stream_url`. `eduskunta_member_speaking` has `member_id`, `member`, `name`, `party`, `minister`, `started`, `photo_url`, `topic`, `url`. `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `matter_url`, `start`, `member_id`, `member`, `ballot`, `ballot_text` (Jaa / Ei / Tyhjää / Poissa in your Home Assistant language), `present`, `group`, `group_majority`, `group_majority_text`, `deviated`, `result` (for example `123–64`) and `passed`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
 
 ## Roadmap
 

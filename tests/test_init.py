@@ -27,6 +27,7 @@ from custom_components.eduskunta.const import (
     CONF_MEMBERS,
     DOMAIN,
     EVENT_BROADCAST_STARTED,
+    EVENT_MEMBER_SPEAKING,
     EVENT_MEMBER_SPEECH,
     EVENT_MEMBER_VOTE,
     EVENT_NEW_VOTE,
@@ -494,6 +495,41 @@ async def test_live_broadcast(
     assert state.attributes["next"]["url"].endswith("taysistunto-136-2026")
     assert len(events) == 1
     assert events[0].data["url"].endswith("taysistunto-135-2026")
+    assert state.attributes["current_speaker"]["name"] == "Marko Kilpi"
+    assert state.attributes["current_item"]["stage"] == "Ainoa käsittely"
+
+
+async def test_followed_member_speaking_now(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    events = async_capture_events(hass, EVENT_MEMBER_SPEAKING)
+    mock_api(aioclient_mock, [OLDER], live=0)
+    await _setup(hass, notify_services=["mobile_app_phone"], notify_events=["speaking"])
+    assert events == []  # already speaking when Home Assistant started
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(
+        "https://verkkolahetys.eduskunta.fi/fi/taysistunnot/taysistunto-135-2026",
+        text=make_event_page().replace("19:39:52", "19:45:00"),
+    )
+    mock_api(aioclient_mock, [OLDER], live=0)
+    frozen.tick(timedelta(seconds=46))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(events) == 1
+    assert events[0].data["member"] == "Marko Kilpi"
+    assert events[0].data["topic"].startswith("Pääluokka 32")
+    assert [c.data["title"] for c in calls] == ["Marko Kilpi is speaking now, live"]
+
+    # The same speech is not announced again on the next live check.
+    frozen.tick(timedelta(seconds=46))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    frozen.tick(timedelta(seconds=46))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert len(events) == 1
 
 
 async def test_latest_recording(
