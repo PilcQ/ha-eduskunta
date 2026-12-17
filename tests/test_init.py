@@ -170,6 +170,12 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert next_session.attributes["agenda"] == "PJ 135/2026 vp"
     assert next_session.attributes["agenda_url"].endswith("EDK-2026-AK-135")
 
+    group = hass.states.get("sensor.marko_kilpi_parliamentary_group")
+    assert group.attributes["entity_picture"] == (
+        "https://www.eduskunta.fi/api/memberImages/1432/jpg"
+    )
+    assert group.attributes["photo_url"] == group.attributes["entity_picture"]
+
     roll_call = hass.states.get("sensor.marko_kilpi_latest_roll_call")
     assert roll_call.state == "absent_personal"
     assert roll_call.attributes["date"] == "2026-12-16"

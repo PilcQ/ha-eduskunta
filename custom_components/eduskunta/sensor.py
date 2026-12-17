@@ -18,7 +18,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL
+from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL, PHOTO_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
 from .model import MemberStats, VoteSummary, localized
@@ -78,6 +78,8 @@ class EduskuntaSensorDescription(SensorEntityDescription):
     """Describes an Eduskunta sensor. `person` is None for chamber sensors."""
 
     value_fn: Callable[[EduskuntaCoordinator, EduskuntaData, str | None], Any]
+    # Show the member's official portrait as the entity picture.
+    photo: bool = False
     attrs_fn: Callable[[EduskuntaCoordinator, EduskuntaData, str | None], dict[str, Any]] | None = (
         None
     )
@@ -307,6 +309,7 @@ def _profile_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
         ),
         "status": profile.get("edustajantoimenTila"),
         "profile_url": MEMBER_URL.format(person),
+        "photo_url": PHOTO_URL.format(person),
     }
 
 
@@ -384,6 +387,7 @@ MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
     EduskuntaSensorDescription(
         key="parliamentary_group",
         entity_category=EntityCategory.DIAGNOSTIC,
+        photo=True,
         value_fn=_group,
         attrs_fn=_profile_attrs,
     ),
@@ -417,6 +421,8 @@ class EduskuntaSensor(EduskuntaEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator, description.key, person)
         self.entity_description = description
+        if description.photo and person:
+            self._attr_entity_picture = PHOTO_URL.format(person)
 
     @property
     def native_value(self) -> Any:
