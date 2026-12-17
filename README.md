@@ -86,6 +86,8 @@ Change the members later under **Configure**. On the first start the integration
 
 **Absence reasons.** Each plenary session starts with a roll call, and its report lists the members who were away with a reason code: *e* = a task related to parliamentary work (for example a committee trip), *h* = a personal reason (illness, family, holiday and so on), no code = no reason recorded (often ministers). Members who arrived after the roll call are listed with the time. The report is published the evening after the session. Parliament does not publish anything more detailed, such as holidays or travel plans.
 
+**MP photo.** Each followed MP's *Parliamentary group* sensor uses the official portrait from eduskunta.fi as its entity picture, so it shows up wherever Home Assistant shows entity pictures (entity lists, the more-info dialog, picture cards). The address is `https://www.eduskunta.fi/api/memberImages/{member_id}/jpg`, the same image as on the MP's profile page, and is also in the `photo_url` attribute, for example for a picture-entity card or a template. The member card shows it next to the name (`show_photo: false` hides it). The image is loaded by your browser straight from eduskunta.fi, so no photos are stored in Home Assistant.
+
 **How deviations are counted:** for each vote, the group majority is the most common of Yes / No / Blank among the group's members who voted. A vote counts when the MP voted and the group had a clear majority (no tie, at least two members voting). Votes where the MP was absent are left out.
 
 Votes are checked every 10 minutes, profiles twice a day and the term statistics every 3 hours.
