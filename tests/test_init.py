@@ -16,6 +16,7 @@ from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
+    async_mock_service,
 )
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
@@ -187,12 +188,18 @@ def mock_api(
     aioclient_mock.get(f"{API_BASE}/reference-data/kansanedustajat", json=REFERENCE_MEMBERS)
 
 
-async def _setup(hass: HomeAssistant, members: list[str] | None = None) -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant, members: list[str] | None = None, **extra: list[str]
+) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Eduskunta",
         data={},
-        options={CONF_MEMBERS: ["1432"] if members is None else members, CONF_CLOSE_MARGIN: 10},
+        options={
+            CONF_MEMBERS: ["1432"] if members is None else members,
+            CONF_CLOSE_MARGIN: 10,
+            **extra,
+        },
         unique_id=DOMAIN,
     )
     entry.add_to_hass(hass)
@@ -214,7 +221,12 @@ async def test_user_flow(hass: HomeAssistant, aioclient_mock: AiohttpClientMocke
         result["flow_id"], {CONF_MEMBERS: ["1432"], CONF_CLOSE_MARGIN: 5}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["options"] == {CONF_MEMBERS: ["1432"], CONF_CLOSE_MARGIN: 5}
+    assert result["options"] == {
+        CONF_MEMBERS: ["1432"],
+        CONF_CLOSE_MARGIN: 5,
+        "notify_services": [],
+        "notify_events": [],
+    }
     await hass.async_block_till_done()
 
 
@@ -384,6 +396,56 @@ async def test_new_vote_fires_events(
     assert data["result"] == new_votes[0].data["result"]
     assert data["passed"] == new_votes[0].data["passed"]
     assert data["matter_url"].startswith("https://www.eduskunta.fi/")
+
+
+async def test_builtin_notifications(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    mock_api(aioclient_mock, [OLDER], live=3)
+    await _setup(
+        hass,
+        notify_services=["notify.mobile_app_phone"],
+        notify_events=["vote", "broadcast"],
+    )
+    aioclient_mock.clear_requests()
+    mock_api(aioclient_mock, [LATEST, OLDER], live=0)
+    frozen.tick(timedelta(minutes=11))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    titles = [c.data["title"] for c in calls]
+    assert "Marko Kilpi voted No" in titles
+    assert "Eduskunta live" in titles
+    vote = next(c.data for c in calls if c.data["title"].startswith("Marko"))
+    assert "AGAINST the group line" in vote["message"]
+    assert "Result " in vote["message"]
+    assert vote["data"]["clickAction"].startswith("https://www.eduskunta.fi/")
+    # Close votes and speeches were not picked.
+    assert len(calls) == 2
+
+
+async def test_options_offer_notify_services(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
+) -> None:
+    async_mock_service(hass, "notify", "mobile_app_phone")
+    mock_api(aioclient_mock, [LATEST])
+    entry = await _setup(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema = result["data_schema"].schema
+    services = next(v for k, v in schema.items() if k == "notify_services")
+    assert "mobile_app_phone" in [str(o) for o in services.config["options"]]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_MEMBERS: ["1432"],
+            CONF_CLOSE_MARGIN: 10,
+            "notify_services": ["notify.mobile_app_phone"],
+            "notify_events": ["speech"],
+        },
+    )
+    assert entry.options["notify_services"] == ["mobile_app_phone"]
+    assert entry.options["notify_events"] == ["speech"]
 
 
 async def test_new_speech_fires_event(

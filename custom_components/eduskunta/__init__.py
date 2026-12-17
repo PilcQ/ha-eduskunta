@@ -6,10 +6,11 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
-from .const import DOMAIN
+from .const import CONF_NOTIFY_EVENTS, CONF_NOTIFY_SERVICES, DOMAIN
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator
 from .entity import CHAMBER
 from .frontend import async_register_card
+from .notifications import async_setup_notifications
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
@@ -22,6 +23,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: EduskuntaConfigEntry) ->
     entry.runtime_data = coordinator
     _remove_unfollowed_devices(hass, entry, coordinator.members)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    for unsubscribe in async_setup_notifications(
+        hass,
+        list(entry.options.get(CONF_NOTIFY_SERVICES, [])),
+        list(entry.options.get(CONF_NOTIFY_EVENTS, [])),
+        coordinator.ui_language,
+    ):
+        entry.async_on_unload(unsubscribe)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
 

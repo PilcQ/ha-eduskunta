@@ -1,0 +1,27 @@
+blueprint:
+  name: Eduskunta – close vote
+  description: >
+    A notification when a plenary vote is decided by fewer votes than the integration's
+    close-vote threshold. Needs the Eduskunta integration (https://github.com/PilcQ/ha-eduskunta).
+  domain: automation
+  source_url: https://github.com/PilcQ/ha-eduskunta/blob/main/blueprints/automation/eduskunta/close_vote.yaml
+  input:
+    notify_device:
+      name: Phone
+      description: The Home Assistant Companion app that gets the notification.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+mode: queued
+triggers:
+  - trigger: event
+    event_type: eduskunta_new_vote
+    event_data:
+      close: true
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "Close vote {{ trigger.event.data.result }}"
+    message: "{{ trigger.event.data.item }} ({{ trigger.event.data.matter }})"

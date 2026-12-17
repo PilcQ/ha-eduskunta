@@ -62,7 +62,20 @@ Copy `custom_components/eduskunta` into your Home Assistant `config/custom_compo
 2. Pick the members of parliament to follow (type to search). You can also pick none and use only the chamber sensors.
 3. Set the close vote threshold.
 
-Change the members later under **Configure**. On the first start the integration downloads the last 12 months of votes in the background (a few minutes); the 12-month sensors show `history_complete: false` until it's done. The history is kept on disk, so this happens only once.
+Change the members later under **Configure**.
+
+### Notifications without automations
+
+Under **Configure** you can also pick one or more notify services (for example `mobile_app_phone`, the Home Assistant app on your phone) and what to be told about:
+
+- every vote of a followed MP: who, how (*Jaa / Ei / Tyhjää / Poissa*), on what, the overall result and whether they followed the group line
+- only votes against the group line
+- close votes
+- speeches of followed MPs
+- initiatives and written questions filed by followed MPs
+- the start of a live broadcast (plenary session, question time, public committee hearing)
+
+Messages are in Finnish, Swedish or English like your Home Assistant, and tapping one opens the matter or the broadcast. No automation needed. On the first start the integration downloads the last 12 months of votes in the background (a few minutes); the 12-month sensors show `history_complete: false` until it's done. The history is kept on disk, so this happens only once.
 
 ## Entities
 
@@ -141,6 +154,18 @@ type: custom:eduskunta-chamber-card
 ```
 
 Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, a red **SUORA · Täysistunto** chip while the plenary session is on air, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the newest speeches, the initiatives and written questions, the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows a red **SUORA** badge with the broadcast's title and a **Katso** button while Parliament is live (and otherwise the next scheduled broadcast in one quiet line), whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+
+## Blueprints
+
+Ready-made automations you can import with one click and then pick your MPs and your phone. They need the Home Assistant Companion app; for any other notify service use the built-in notifications above.
+
+| Blueprint | Import |
+| --- | --- |
+| My MP voted: who, how, on what, the result and the group line (optionally only votes against the line) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-eduskunta%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Feduskunta%2Fmp_vote.yaml) |
+| My MP is speaking: topic and the start of the speech | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-eduskunta%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Feduskunta%2Fmp_speech.yaml) |
+| My MP filed an initiative or a written question | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-eduskunta%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Feduskunta%2Fmp_initiative.yaml) |
+| Live broadcast started, with a watch link (pick plenary sessions, committee hearings, seminars…) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-eduskunta%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Feduskunta%2Flive_broadcast.yaml) |
+| Close vote in the plenary session | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPilcQ%2Fha-eduskunta%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Feduskunta%2Fclose_vote.yaml) |
 
 ## Automation examples
 

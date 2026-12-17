@@ -24,14 +24,18 @@
     "step": {
       "init": {
         "title": "Eduskunta options",
-        "description": "Change the followed members and the close vote threshold.",
+        "description": "Change the followed members, the close-vote threshold and notifications. Notifications go straight to the notify services you pick (for example the Home Assistant app on your phone), no automations needed.",
         "data": {
           "members": "Members of parliament",
-          "close_margin": "Close vote threshold (votes)"
+          "close_margin": "Close vote threshold (votes)",
+          "notify_services": "Notify services",
+          "notify_events": "Notify about"
         },
         "data_description": {
           "members": "Each member gets a device with their votes, attendance and party-line deviations.",
-          "close_margin": "The close vote sensor turns on when the Yes–No difference is smaller than this."
+          "close_margin": "The close vote sensor turns on when the Yes–No difference is smaller than this.",
+          "notify_services": "For example mobile_app_phone. You can pick several.",
+          "notify_events": "Which events send a notification. Votes are those of the followed members."
         }
       }
     },
@@ -165,6 +169,18 @@
           "on": "Live",
           "off": "Off air"
         }
+      }
+    }
+  },
+  "selector": {
+    "notify_events": {
+      "options": {
+        "vote": "Every vote of a followed MP (how they voted, the result and the group line)",
+        "deviation": "Only when a followed MP votes against their group's line",
+        "close_vote": "Close votes",
+        "speech": "A followed MP gives a speech",
+        "initiative": "A followed MP files an initiative or a question",
+        "broadcast": "A live broadcast starts (plenary, question time, public hearing)"
       }
     }
   }

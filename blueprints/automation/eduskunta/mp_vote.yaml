@@ -1,0 +1,61 @@
+blueprint:
+  name: Eduskunta – my MP voted
+  description: >
+    A notification every time a followed MP votes: who, how (Jaa / Ei / Tyhjää / Poissa),
+    on what, the overall result and whether they followed their group's line.
+    Needs the Eduskunta integration (https://github.com/PilcQ/ha-eduskunta).
+  domain: automation
+  source_url: https://github.com/PilcQ/ha-eduskunta/blob/main/blueprints/automation/eduskunta/mp_vote.yaml
+  input:
+    member:
+      name: Members of parliament
+      description: Leave empty for every followed MP.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: eduskunta
+              model: Kansanedustaja
+    notify_device:
+      name: Phone
+      description: The Home Assistant Companion app that gets the notification.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    only_against_group:
+      name: Only votes against the group line
+      default: false
+      selector:
+        boolean: {}
+mode: queued
+max: 20
+triggers:
+  - trigger: event
+    event_type: eduskunta_member_vote
+variables:
+  members: !input member
+  only_against_group: !input only_against_group
+  member_ids: >
+    {{ (members if members is list else [members]) | reject("equalto", "")
+       | map("device_attr", "identifiers") | map("list") | map("first") | map("last") | list }}
+conditions:
+  - condition: template
+    value_template: "{{ not member_ids or trigger.event.data.member_id in member_ids }}"
+  - condition: template
+    value_template: "{{ not only_against_group or trigger.event.data.deviated }}"
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "{{ trigger.event.data.member }} voted {{ trigger.event.data.ballot_text }}"
+    message: >
+      {{ trigger.event.data.item }} ({{ trigger.event.data.matter }}).
+      Result {{ trigger.event.data.result }}, {{ 'passed' if trigger.event.data.passed else 'rejected' }}.
+      {% if not trigger.event.data.present %}Was not present.
+      {% elif trigger.event.data.deviated %}Voted AGAINST the group line ({{ trigger.event.data.group }}: {{ trigger.event.data.group_majority_text }}).
+      {% else %}Followed the group line ({{ trigger.event.data.group }}).{% endif %}
+    data:
+      url: "{{ trigger.event.data.matter_url }}"
+      clickAction: "{{ trigger.event.data.matter_url }}"

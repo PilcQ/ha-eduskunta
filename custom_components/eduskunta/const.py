@@ -16,6 +16,8 @@ ATTRIBUTION: Final = "Data: Eduskunta open data (api.eduskunta.fi)"
 
 CONF_MEMBERS: Final = "members"
 CONF_CLOSE_MARGIN: Final = "close_margin"
+CONF_NOTIFY_SERVICES: Final = "notify_services"
+CONF_NOTIFY_EVENTS: Final = "notify_events"
 DEFAULT_CLOSE_MARGIN: Final = 10
 
 # Current electoral term. Updated from reference data at runtime; this is the fallback.

@@ -24,14 +24,18 @@
     "step": {
       "init": {
         "title": "Eduskunnan asetukset",
-        "description": "Muuta seurattavia edustajia ja tiukan äänestyksen rajaa.",
+        "description": "Muuta seurattavia edustajia, tiukan äänestyksen rajaa ja ilmoituksia. Ilmoitukset lähtevät suoraan valitsemiisi ilmoituspalveluihin (esimerkiksi puhelimen Home Assistant -sovellukseen) ilman automaatioita.",
         "data": {
           "members": "Kansanedustajat",
-          "close_margin": "Tiukan äänestyksen raja (ääntä)"
+          "close_margin": "Tiukan äänestyksen raja (ääntä)",
+          "notify_services": "Ilmoituspalvelut",
+          "notify_events": "Ilmoita"
         },
         "data_description": {
           "members": "Jokainen edustaja saa oman laitteen: äänestykset, läsnäolo ja ryhmäkuripoikkeamat.",
-          "close_margin": "Tiukka äänestys -anturi syttyy, kun jaa- ja ei-äänten ero on tätä pienempi."
+          "close_margin": "Tiukka äänestys -anturi syttyy, kun jaa- ja ei-äänten ero on tätä pienempi.",
+          "notify_services": "Esimerkiksi mobile_app_puhelin. Voit valita useita.",
+          "notify_events": "Mistä tapahtumista lähetetään ilmoitus. Äänestykset koskevat seurattuja edustajia."
         }
       }
     },
@@ -165,6 +169,18 @@
           "on": "Suorana",
           "off": "Ei lähetystä"
         }
+      }
+    }
+  },
+  "selector": {
+    "notify_events": {
+      "options": {
+        "vote": "Jokainen seuratun edustajan äänestys (miten äänesti, tulos ja ryhmän linja)",
+        "deviation": "Vain kun seurattu edustaja äänestää ryhmänsä linjaa vastaan",
+        "close_vote": "Tiukat äänestykset",
+        "speech": "Seurattu edustaja pitää puheenvuoron",
+        "initiative": "Seurattu edustaja jättää aloitteen tai kysymyksen",
+        "broadcast": "Suora lähetys alkaa (täysistunto, kyselytunti, julkinen kuuleminen)"
       }
     }
   }

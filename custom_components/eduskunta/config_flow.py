@@ -19,8 +19,17 @@ from homeassistant.helpers.selector import (
 import voluptuous as vol
 
 from .api import EduskuntaClient, EduskuntaError
-from .const import CONF_CLOSE_MARGIN, CONF_MEMBERS, DEFAULT_CLOSE_MARGIN, DOMAIN, NAME
+from .const import (
+    CONF_CLOSE_MARGIN,
+    CONF_MEMBERS,
+    CONF_NOTIFY_EVENTS,
+    CONF_NOTIFY_SERVICES,
+    DEFAULT_CLOSE_MARGIN,
+    DOMAIN,
+    NAME,
+)
 from .coordinator import EduskuntaConfigEntry
+from .notifications import NOTIFY_KINDS
 
 
 async def _member_options(flow: ConfigFlow | OptionsFlow) -> list[SelectOptionDict]:
@@ -32,7 +41,39 @@ async def _member_options(flow: ConfigFlow | OptionsFlow) -> list[SelectOptionDi
     ]
 
 
-def _schema(options: list[SelectOptionDict], members: list[str], margin: int) -> vol.Schema:
+def _notify_services(flow: ConfigFlow | OptionsFlow) -> list[str]:
+    """Notify services such as mobile_app_phone (the generic send_message excluded)."""
+    services = flow.hass.services.async_services_for_domain("notify")
+    return sorted(s for s in services if s not in ("send_message", "persistent_notification"))
+
+
+def _schema(
+    options: list[SelectOptionDict],
+    members: list[str],
+    margin: int,
+    notify: tuple[list[str], list[str], list[str]] | None = None,
+) -> vol.Schema:
+    fields: dict[Any, Any] = {}
+    if notify is not None:
+        available, services, kinds = notify
+        fields = {
+            vol.Optional(CONF_NOTIFY_SERVICES, default=services): SelectSelector(
+                SelectSelectorConfig(
+                    options=sorted({*available, *services}),
+                    multiple=True,
+                    custom_value=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Optional(CONF_NOTIFY_EVENTS, default=kinds): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(NOTIFY_KINDS),
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=CONF_NOTIFY_EVENTS,
+                )
+            ),
+        }
     return vol.Schema(
         {
             vol.Optional(CONF_MEMBERS, default=members): SelectSelector(
@@ -43,6 +84,7 @@ def _schema(options: list[SelectOptionDict], members: list[str], margin: int) ->
             vol.Required(CONF_CLOSE_MARGIN, default=margin): NumberSelector(
                 NumberSelectorConfig(min=1, max=100, step=1, mode=NumberSelectorMode.BOX)
             ),
+            **fields,
         }
     )
 
@@ -51,6 +93,12 @@ def _clean(user_input: dict[str, Any]) -> dict[str, Any]:
     return {
         CONF_MEMBERS: [str(m) for m in user_input.get(CONF_MEMBERS, [])],
         CONF_CLOSE_MARGIN: int(user_input.get(CONF_CLOSE_MARGIN, DEFAULT_CLOSE_MARGIN)),
+        CONF_NOTIFY_SERVICES: [
+            str(s).removeprefix("notify.") for s in user_input.get(CONF_NOTIFY_SERVICES, [])
+        ],
+        CONF_NOTIFY_EVENTS: [
+            k for k in user_input.get(CONF_NOTIFY_EVENTS, []) if k in NOTIFY_KINDS
+        ],
     }
 
 
@@ -79,7 +127,7 @@ class EduskuntaConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class EduskuntaOptionsFlow(OptionsFlow):
-    """Change the followed members and the close-vote threshold."""
+    """Change the followed members, the close-vote threshold and notifications."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -100,5 +148,10 @@ class EduskuntaOptionsFlow(OptionsFlow):
                 options,
                 list(current.get(CONF_MEMBERS, [])),
                 int(current.get(CONF_CLOSE_MARGIN, DEFAULT_CLOSE_MARGIN)),
+                (
+                    _notify_services(self),
+                    list(current.get(CONF_NOTIFY_SERVICES, [])),
+                    list(current.get(CONF_NOTIFY_EVENTS, [])),
+                ),
             ),
         )

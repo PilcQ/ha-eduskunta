@@ -1,0 +1,51 @@
+blueprint:
+  name: Eduskunta – live broadcast started
+  description: >
+    A notification with a watch link when Parliament goes live on verkkolahetys.eduskunta.fi.
+    Needs the Eduskunta integration (https://github.com/PilcQ/ha-eduskunta).
+  domain: automation
+  source_url: https://github.com/PilcQ/ha-eduskunta/blob/main/blueprints/automation/eduskunta/live_broadcast.yaml
+  input:
+    channels:
+      name: Broadcasts
+      default: [plenary, committee]
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Plenary sessions and question time
+              value: plenary
+            - label: Public committee hearings
+              value: committee
+            - label: Seminars
+              value: seminar
+            - label: Press conferences
+              value: press
+            - label: Parliamentary groups
+              value: group
+    notify_device:
+      name: Phone
+      description: The Home Assistant Companion app that gets the notification.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+mode: queued
+triggers:
+  - trigger: event
+    event_type: eduskunta_broadcast_started
+variables:
+  channels: !input channels
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.channel in channels }}"
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "Eduskunta live"
+    message: "{{ trigger.event.data.title }}"
+    data:
+      url: "{{ trigger.event.data.url }}"
+      clickAction: "{{ trigger.event.data.url }}"
+      image: "{{ trigger.event.data.image }}"

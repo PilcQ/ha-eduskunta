@@ -24,14 +24,18 @@
     "step": {
       "init": {
         "title": "Inställningar för Riksdagen",
-        "description": "Ändra de följda ledamöterna och gränsen för jämn omröstning.",
+        "description": "Ändra följda ledamöter, gränsen för jämn omröstning och aviseringar. Aviseringar skickas direkt till de aviseringstjänster du väljer (till exempel Home Assistant-appen i telefonen) utan automationer.",
         "data": {
           "members": "Riksdagsledamöter",
-          "close_margin": "Gräns för jämn omröstning (röster)"
+          "close_margin": "Gräns för jämn omröstning (röster)",
+          "notify_services": "Aviseringstjänster",
+          "notify_events": "Avisera"
         },
         "data_description": {
           "members": "Varje ledamot får en egen enhet med röster, närvaro och avvikelser från gruppen.",
-          "close_margin": "Sensorn för jämn omröstning slås på när skillnaden mellan ja och nej är mindre än detta."
+          "close_margin": "Sensorn för jämn omröstning slås på när skillnaden mellan ja och nej är mindre än detta.",
+          "notify_services": "Till exempel mobile_app_telefon. Du kan välja flera.",
+          "notify_events": "Vilka händelser som aviseras. Omröstningar gäller följda ledamöter."
         }
       }
     },
@@ -165,6 +169,18 @@
           "on": "Direkt",
           "off": "Ingen sändning"
         }
+      }
+    }
+  },
+  "selector": {
+    "notify_events": {
+      "options": {
+        "vote": "Varje omröstning av en följd ledamot (hur hen röstade, resultatet och gruppens linje)",
+        "deviation": "Bara när en följd ledamot röstar mot sin grupps linje",
+        "close_vote": "Jämna omröstningar",
+        "speech": "En följd ledamot håller ett anförande",
+        "initiative": "En följd ledamot lämnar en motion eller ett spörsmål",
+        "broadcast": "En direktsändning börjar (plenum, frågestund, offentlig utfrågning)"
       }
     }
   }

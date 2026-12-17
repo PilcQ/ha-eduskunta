@@ -1,0 +1,48 @@
+blueprint:
+  name: Eduskunta – my MP is speaking
+  description: >
+    A notification when a followed MP gives a speech in the plenary session, with the topic
+    and the start of the speech. Needs the Eduskunta integration
+    (https://github.com/PilcQ/ha-eduskunta).
+  domain: automation
+  source_url: https://github.com/PilcQ/ha-eduskunta/blob/main/blueprints/automation/eduskunta/mp_speech.yaml
+  input:
+    member:
+      name: Members of parliament
+      description: Leave empty for every followed MP.
+      default: []
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: eduskunta
+              model: Kansanedustaja
+    notify_device:
+      name: Phone
+      description: The Home Assistant Companion app that gets the notification.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+mode: queued
+max: 20
+triggers:
+  - trigger: event
+    event_type: eduskunta_member_speech
+variables:
+  members: !input member
+  member_ids: >
+    {{ (members if members is list else [members]) | reject("equalto", "")
+       | map("device_attr", "identifiers") | map("list") | map("first") | map("last") | list }}
+conditions:
+  - condition: template
+    value_template: "{{ not member_ids or trigger.event.data.member_id in member_ids }}"
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: "{{ trigger.event.data.member }} · {{ trigger.event.data.type }}"
+    message: "{{ trigger.event.data.title }}: {{ trigger.event.data.excerpt }}"
+    data:
+      url: "{{ trigger.event.data.matter_url }}"
+      clickAction: "{{ trigger.event.data.matter_url }}"
