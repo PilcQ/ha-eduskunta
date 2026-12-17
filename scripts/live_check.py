@@ -6,7 +6,7 @@ Run in CI (weekly and on pushes): python scripts/live_check.py
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 import sys
 
@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.eduskunta.api import EduskuntaClient
 from custom_components.eduskunta.model import newest_first, summarize
+from custom_components.eduskunta.sessions import PlenarySession, session_status
 
 
 async def main() -> None:
@@ -45,6 +46,13 @@ async def main() -> None:
 
         counts = await client.async_ballot_counts(person, term)
         assert sum(counts.values()) > 0, f"no ballots counted for {person}: {counts}"
+
+        docs = await client.async_plenary_agendas(date.today() - timedelta(days=120))
+        sessions = [x for d in docs if (x := PlenarySession.from_api(d))]
+        assert sessions, "no plenary agendas found"
+        status = session_status(sessions, datetime.now())
+        last = status.last_session.day
+        print(f"Sessions: {len(sessions)}, last {last}, on break {status.on_break}")
 
         print(f"OK: {len(members)} members, {total} votes, latest {latest.id} {latest.result}")
         print(f"Counts for {person} since {term}: {counts}")
