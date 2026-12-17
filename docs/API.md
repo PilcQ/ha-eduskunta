@@ -82,3 +82,12 @@ Each plenary session starts with a roll call. Its report is a document of type `
 ## Campaign funding (vaalirahoitusvalvonta.fi)
 
 Open CSV files per election under `https://www.vaalirahoitusvalvonta.fi/fi/index/vaalirahoitus/haetietoavaalirahoitusilmoituksista/tutkitietoaineistoja/eduskuntavaalit{year}/`: `E_VI_eduskuntavaalit{year}.csv` (one row per disclosure) and `RAHOITUSRIVIT_E_VI_eduskuntavaalit{year}.csv` (donors of at least €1,500, with the form section 2.1–2.8). Separator `;`, quote `'`, UTF-8, decimal comma. A missing election answers HTTP 404. 2023: 273 disclosures; 192 of the 200 current MPs match by last name and first name (the rest entered later as deputies).
+
+## Lobbying contacts (avoimuusrekisteri.fi)
+
+Open API at `https://public.api.avoimuusrekisteri.fi` (OpenAPI spec `/swagger-json`), no key, CC BY 4.0. Light use only, as the terms of use ask.
+
+- `GET /open-data-term/all`: half-year terms `{id, reportingStartDate, reportingEndDate, status}`; future terms are `draft`. Term 5 = 1.1.–30.6.2026, reported 1.7.–31.8.2026.
+- `GET /open-data-target/all/{termId}`: contact targets `{id, fi: {organization, title, name}, sv, en}`. MPs are `organization: "Eduskunta", title: "Kansanedustaja", name: "First Last"` (187 named MPs in term 5); assistants have the title `Kansanedustajan avustaja`.
+- `GET /open-data-activity-notification/term/{termId}`: about 9 MB, 1,276 notifications in term 5. Each has `companyName`, `diaryNumber`, `activityNotificationDate` and `topics[]` with `contactTopicType` (`other` with free text in `contactTopicOther`, or `project` with `contactTopicProject {projectId, fi, sv}`) and `contactedTargets[] {contactedTargetId, contactMethods}`. Methods: `mail`, `meeting`, `online`, `phone`, `social_media`, `other`.
+- Public page of a notification: `https://www.avoimuusrekisteri.fi/ilmoitukset/toimintailmoitukset/toimintailmoitus/{diaryNumber}`.

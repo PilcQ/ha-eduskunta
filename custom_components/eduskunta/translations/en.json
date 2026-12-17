@@ -94,6 +94,9 @@
       },
       "campaign_funding": {
         "name": "Campaign costs"
+      },
+      "lobbying_contacts": {
+        "name": "Lobbying contacts"
       }
     },
     "binary_sensor": {

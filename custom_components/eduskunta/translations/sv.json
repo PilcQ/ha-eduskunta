@@ -94,6 +94,9 @@
       },
       "campaign_funding": {
         "name": "Valkampanjens kostnader"
+      },
+      "lobbying_contacts": {
+        "name": "Lobbningskontakter"
       }
     },
     "binary_sensor": {

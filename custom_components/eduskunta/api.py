@@ -144,10 +144,12 @@ class EduskuntaClient:
         """A document as HTML, by its EDK id."""
         return await self._request("GET", f"asiakirjat/edktunnus/{doc_id}/html", text=True) or ""
 
-    async def async_external_text(self, url: str) -> str | None:
+    async def async_external_text(
+        self, url: str, timeout: aiohttp.ClientTimeout = TIMEOUT
+    ) -> str | None:
         """A text file from another open data service; None if it does not exist."""
         try:
-            async with self._session.get(url, timeout=TIMEOUT) as resp:
+            async with self._session.get(url, timeout=timeout) as resp:
                 if resp.status == 404:
                     return None
                 if resp.status >= 400:

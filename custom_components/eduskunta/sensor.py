@@ -23,6 +23,7 @@ from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaDa
 from .entity import EduskuntaEntity
 from .funding import REPORT_URL
 from .interests import parse_interests
+from .lobbying import SOURCE_URL as LOBBYING_URL
 from .model import MemberStats, VoteSummary, localized
 from .rollcall import ROLL_CALL_STATES, roll_call_summary
 
@@ -392,6 +393,33 @@ def _funding_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
     }
 
 
+def _lobbying(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
+    terms = d.lobbying.get(person or "")
+    return terms[0].count if terms else None
+
+
+def _lobbying_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    terms = d.lobbying.get(person or "")
+    if not terms:
+        return {}
+    latest = terms[0]
+    return {
+        "term_start": latest.term_start,
+        "term_end": latest.term_end,
+        "organisation_count": len(latest.organisations),
+        "methods": latest.methods,
+        "organisations": latest.organisations[:15],
+        "contacts": latest.contacts,
+        "previous_terms": [
+            {"term_start": t.term_start, "term_end": t.term_end, "count": t.count}
+            for t in terms[1:]
+        ],
+        "source_url": LOBBYING_URL,
+    }
+
+
 MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
     EduskuntaSensorDescription(
         key="latest_ballot",
@@ -446,6 +474,13 @@ MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         detailed=True,
         value_fn=_funding,
         attrs_fn=_funding_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="lobbying_contacts",
+        state_class=SensorStateClass.MEASUREMENT,
+        detailed=True,
+        value_fn=_lobbying,
+        attrs_fn=_lobbying_attrs,
     ),
     EduskuntaSensorDescription(
         key="parliamentary_group",
@@ -509,5 +544,16 @@ class EduskuntaDetailSensor(EduskuntaSensor):
     """A sensor with long lists in its attributes, which are not recorded."""
 
     _unrecorded_attributes = frozenset(
-        {"interests", "income", "gifts", "donors", "support_group", "source_url"}
+        {
+            "interests",
+            "income",
+            "gifts",
+            "donors",
+            "support_group",
+            "source_url",
+            "organisations",
+            "contacts",
+            "methods",
+            "previous_terms",
+        }
     )

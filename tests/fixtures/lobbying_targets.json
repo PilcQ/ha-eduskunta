@@ -1,0 +1,72 @@
+[
+ {
+  "id": 101,
+  "termId": 5,
+  "fi": {
+   "organization": "Eduskunta",
+   "title": "Kansanedustaja",
+   "name": "Maija Malli"
+  },
+  "sv": {
+   "organization": "Riksdagen",
+   "title": "Riksdagsledamot",
+   "name": "Maija Malli"
+  }
+ },
+ {
+  "id": 102,
+  "termId": 5,
+  "fi": {
+   "organization": "Eduskunta",
+   "title": "Kansanedustaja",
+   "name": "Teppo Testaaja"
+  },
+  "sv": {
+   "organization": "Riksdagen",
+   "title": "Riksdagsledamot",
+   "name": "Teppo Testaaja"
+  }
+ },
+ {
+  "id": 103,
+  "termId": 5,
+  "fi": {
+   "organization": "Eduskunta",
+   "title": "Kansanedustajan avustaja",
+   "name": "Maija Malli"
+  },
+  "sv": {
+   "organization": "Riksdagen",
+   "title": "Riksdagsledamot",
+   "name": "Maija Malli"
+  }
+ },
+ {
+  "id": 104,
+  "termId": 5,
+  "fi": {
+   "organization": "Eduskunta",
+   "title": "-",
+   "name": "-"
+  },
+  "sv": {
+   "organization": "Riksdagen",
+   "title": "Riksdagsledamot",
+   "name": "-"
+  }
+ },
+ {
+  "id": 105,
+  "termId": 5,
+  "fi": {
+   "organization": "Valtiovarainministeriö",
+   "title": "Ministeri",
+   "name": "Maija Malli"
+  },
+  "sv": {
+   "organization": "Riksdagen",
+   "title": "Riksdagsledamot",
+   "name": "Maija Malli"
+  }
+ }
+]

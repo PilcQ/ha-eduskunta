@@ -1,0 +1,87 @@
+[
+ {
+  "id": 1,
+  "diaryNumber": "ESI-26-0001-T",
+  "companyName": "Esimerkkiyhdistys ry",
+  "activityNotificationDate": "2026-08-20",
+  "topics": [
+   {
+    "contactTopicType": "project",
+    "contactTopicOther": null,
+    "contactTopicProject": {
+     "projectId": "VM1:00/2026",
+     "fi": "Hallituksen esitys esimerkkilaiksi",
+     "sv": "Regeringens proposition om exempellag"
+    },
+    "contactedTargets": [
+     {
+      "contactedTargetId": 101,
+      "contactMethods": [
+       "meeting"
+      ]
+     },
+     {
+      "contactedTargetId": 103,
+      "contactMethods": [
+       "mail"
+      ]
+     },
+     {
+      "contactedTargetId": 102,
+      "contactMethods": [
+       "mail"
+      ]
+     }
+    ]
+   },
+   {
+    "contactTopicType": "other",
+    "contactTopicOther": "Kannanotto   kehysriiheen xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "contactTopicProject": null,
+    "contactedTargets": [
+     {
+      "contactedTargetId": 101,
+      "contactMethods": [
+       "mail"
+      ]
+     },
+     {
+      "contactedTargetId": 105,
+      "contactMethods": [
+       "meeting"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 2,
+  "diaryNumber": "MAL-26-0002-T",
+  "companyName": "Malliyhtiö Oy",
+  "activityNotificationDate": "2026-08-28",
+  "topics": [
+   {
+    "contactTopicType": "other",
+    "contactTopicOther": "Liikenneverkon rahoitus",
+    "contactTopicProject": null,
+    "contactedTargets": [
+     {
+      "contactedTargetId": 101,
+      "contactMethods": [
+       "phone",
+       "online"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": 3,
+  "diaryNumber": "TYH-26-0003-T",
+  "companyName": "Tyhjä Oy",
+  "activityNotificationDate": "2026-08-01",
+  "topics": []
+ }
+]

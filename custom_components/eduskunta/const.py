@@ -32,6 +32,9 @@ ROLL_CALL_COUNT: Final = 20
 # Campaign funding disclosures: elections tried newest first, refreshed weekly.
 FUNDING_ELECTIONS: Final = (2027, 2023)
 FUNDING_INTERVAL: Final = timedelta(days=7)
+# Lobbying contacts (avoimuusrekisteri.fi): half-year terms kept, refreshed weekly.
+LOBBYING_TERMS: Final = 2
+LOBBYING_INTERVAL: Final = timedelta(days=7)
 DOCUMENT_URL: Final = "https://www.eduskunta.fi/valtiopaivaasiakirjat/{}"
 
 # Votes fetched per search page. A vote with all 199 MPs is ~75 kB.

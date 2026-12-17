@@ -49,6 +49,9 @@
       },
       "campaign_funding": {
         "default": "mdi:cash-multiple"
+      },
+      "lobbying_contacts": {
+        "default": "mdi:account-voice"
       }
     },
     "binary_sensor": {

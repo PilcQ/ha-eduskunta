@@ -107,6 +107,20 @@ def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
         FUNDING.format(y=2023) + "RAHOITUSRIVIT_E_VI_eduskuntavaalit2023.csv",
         text=(FIXTURES / "funding_donors.csv").read_text("utf-8"),
     )
+    lobbying = "https://public.api.avoimuusrekisteri.fi"
+    aioclient_mock.get(
+        f"{lobbying}/open-data-term/all",
+        text=(FIXTURES / "lobbying_terms.json").read_text("utf-8"),
+    )
+    for term in (5, 4):
+        aioclient_mock.get(
+            f"{lobbying}/open-data-target/all/{term}",
+            text=(FIXTURES / "lobbying_targets.json").read_text("utf-8"),
+        )
+        aioclient_mock.get(
+            f"{lobbying}/open-data-activity-notification/term/{term}",
+            text=(FIXTURES / "lobbying_notifications.json").read_text("utf-8"),
+        )
     aioclient_mock.post(COUNT, json={"count": 10})
     aioclient_mock.get(f"{API_BASE}/kansanedustajat/1432", json=member_payload("1432"))
     aioclient_mock.get(f"{API_BASE}/reference-data/vaalikaudet", json=TERMS)
@@ -198,6 +212,16 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert funding_state.attributes["election"] == 2023
     assert funding_state.attributes["declared"] is False
     assert hass.states.get("sensor.marko_kilpi_declared_interests") is not None
+
+    # Lobbying runs in the background; the fictional register names nobody real.
+    await hass.async_block_till_done(wait_background_tasks=True)
+    lobbying = hass.states.get("sensor.marko_kilpi_lobbying_contacts")
+    assert lobbying.state == "0"
+    assert lobbying.attributes["term_start"] == "2026-01-01"
+    assert lobbying.attributes["term_end"] == "2026-06-30"
+    assert lobbying.attributes["previous_terms"] == [
+        {"term_start": "2025-07-01", "term_end": "2025-12-31", "count": 0}
+    ]
 
     roll_call = hass.states.get("sensor.marko_kilpi_latest_roll_call")
     assert roll_call.state == "absent_personal"

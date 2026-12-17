@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta
 import logging
 from typing import Any
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -30,6 +31,8 @@ from .const import (
     FUNDING_ELECTIONS,
     FUNDING_INTERVAL,
     LATEST_COUNT,
+    LOBBYING_INTERVAL,
+    LOBBYING_TERMS,
     PAGE_SIZE,
     PROFILE_INTERVAL,
     ROLL_CALL_COUNT,
@@ -45,6 +48,14 @@ from .funding import (
     find_disclosure,
     parse_disclosures,
 )
+from .lobbying import (
+    NOTIFICATIONS_URL,
+    TARGETS_URL,
+    TERMS_URL,
+    MemberLobbying,
+    member_contacts,
+    parse_terms,
+)
 from .model import (
     MemberStats,
     VoteSummary,
@@ -58,6 +69,9 @@ from .rollcall import RollCall, parse_roll_call
 from .sessions import PlenarySession, SessionStatus, session_status
 
 _LOGGER = logging.getLogger(__name__)
+# A term's lobbying notifications are about 9 MB and the service can be slow.
+LOBBYING_TIMEOUT = aiohttp.ClientTimeout(total=180)
+LOBBYING_RETRY = timedelta(hours=1)
 
 type EduskuntaConfigEntry = ConfigEntry[EduskuntaCoordinator]
 
@@ -83,6 +97,7 @@ class EduskuntaData:
     roll_calls: list[RollCall] = field(default_factory=list)
     funding: dict[str, Disclosure | None] = field(default_factory=dict)
     funding_election: int | None = None
+    lobbying: dict[str, list[MemberLobbying]] = field(default_factory=dict)
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -122,6 +137,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._funding: dict[str, Disclosure | None] = {}
         self._funding_election: int | None = None
         self._funding_at: datetime | None = None
+        self._lobbying: dict[str, list[MemberLobbying]] = {}
+        self._lobbying_at: datetime | None = None
+        self._lobbying_task: asyncio.Task | None = None
 
     # --- configuration -------------------------------------------------------
 
@@ -172,6 +190,16 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 self._funding_at = datetime.fromisoformat(funding["at"])
         except (KeyError, TypeError, ValueError):
             self._funding = {}
+        lobbying = stored.get("lobbying") or {}
+        try:
+            self._lobbying = {
+                p: [MemberLobbying.from_dict(t) for t in terms]
+                for p, terms in (lobbying.get("members") or {}).items()
+            }
+            if lobbying.get("at"):
+                self._lobbying_at = datetime.fromisoformat(lobbying["at"])
+        except (KeyError, TypeError, ValueError):
+            self._lobbying = {}
         if stored.get("term_start"):
             self._term_start = date.fromisoformat(stored["term_start"])
         # Announce new votes only when there is history to compare with.
@@ -191,6 +219,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 "election": self._funding_election,
                 "at": self._funding_at.isoformat() if self._funding_at else None,
                 "members": {p: d.to_dict() if d else None for p, d in self._funding.items()},
+            },
+            "lobbying": {
+                "at": self._lobbying_at.isoformat() if self._lobbying_at else None,
+                "members": {p: [t.to_dict() for t in terms] for p, terms in self._lobbying.items()},
             },
         }
 
@@ -230,6 +262,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if self._agendas_at is None or now - self._agendas_at > AGENDA_INTERVAL:
                 await self._async_fetch_agendas(now.date())
                 await self._async_fetch_roll_calls()
+                self._agendas_at = now
             if (
                 self._funding_at is None
                 or now - self._funding_at > FUNDING_INTERVAL
@@ -237,7 +270,18 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             ):
                 await self._async_fetch_funding()
                 self._funding_at = now
-                self._agendas_at = now
+            if self._lobbying_task is None and (
+                self._lobbying_at is None
+                or now - self._lobbying_at > LOBBYING_INTERVAL
+                or (
+                    now - self._lobbying_at > LOBBYING_RETRY
+                    and any(m not in self._lobbying and m in self._profiles for m in self.members)
+                )
+            ):
+                self._lobbying_at = now
+                self._lobbying_task = self.config_entry.async_create_background_task(
+                    self.hass, self._async_fetch_lobbying(), f"{DOMAIN} lobbying"
+                )
         except EduskuntaError as err:
             if not self._votes:
                 raise UpdateFailed(f"Eduskunta API unavailable: {err}") from err
@@ -271,6 +315,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             sessions=list(self._sessions),
             funding={p: self._funding.get(p) for p in self.members},
             funding_election=self._funding_election,
+            lobbying={p: self._lobbying[p] for p in self.members if p in self._lobbying},
             roll_calls=sorted(
                 self._roll_calls.values(), key=lambda r: (r.day, r.title), reverse=True
             ),
@@ -315,6 +360,55 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             self._funding = funding
             self._funding_election = year
             return
+
+    def _member_names(self) -> dict[str, list[str]]:
+        names: dict[str, list[str]] = {}
+        for person in self.members:
+            profile = self._profiles.get(person)
+            if not profile:
+                continue  # matched once the profile is loaded
+            last = profile.get("sukunimi") or ""
+            firsts = (profile.get("etunimet") or "").split()
+            options = [profile.get("kutsumanimi"), *firsts[:1], profile.get("etunimet")]
+            names[person] = list(dict.fromkeys(f"{f} {last}" for f in options if f))
+        return names
+
+    async def _async_fetch_lobbying(self) -> None:
+        """Download the latest lobbying terms and keep each member's contacts."""
+        try:
+            if await self._async_lobbying():
+                self._schedule_save()
+                self.async_set_updated_data(self._snapshot())
+        finally:
+            self._lobbying_task = None
+
+    async def _async_lobbying(self) -> bool:
+        names = self._member_names()
+        if not names:
+            return False
+        try:
+            terms = parse_terms(await self.client.async_external_text(TERMS_URL) or "[]")
+            result: dict[str, list[MemberLobbying]] = {p: [] for p in names}
+            for term in terms[:LOBBYING_TERMS]:
+                targets = await self.client.async_external_text(TARGETS_URL.format(term=term.id))
+                notifications = await self.client.async_external_text(
+                    NOTIFICATIONS_URL.format(term=term.id), timeout=LOBBYING_TIMEOUT
+                )
+                contacts = await self.hass.async_add_executor_job(
+                    member_contacts,
+                    term,
+                    targets or "[]",
+                    notifications or "[]",
+                    names,
+                    self.language,
+                )
+                for person, entry in contacts.items():
+                    result[person].append(entry)
+        except (EduskuntaError, ValueError, KeyError, TypeError) as err:
+            _LOGGER.debug("Lobbying contacts not available: %s", err)
+            return False
+        self._lobbying.update(result)
+        return True
 
     async def _async_fetch_roll_calls(self) -> None:
         """Download new roll call reports; keep the newest ROLL_CALL_COUNT."""

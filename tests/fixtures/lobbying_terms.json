@@ -1,0 +1,20 @@
+[
+ {
+  "id": 6,
+  "reportingStartDate": "2026-07-01T00:00:00.000Z",
+  "reportingEndDate": "2026-12-31T00:00:00.000Z",
+  "status": "draft"
+ },
+ {
+  "id": 5,
+  "reportingStartDate": "2026-01-01T00:00:00.000Z",
+  "reportingEndDate": "2026-06-30T00:00:00.000Z",
+  "status": "closed"
+ },
+ {
+  "id": 4,
+  "reportingStartDate": "2025-07-01T00:00:00.000Z",
+  "reportingEndDate": "2025-12-31T00:00:00.000Z",
+  "status": "closed"
+ }
+]

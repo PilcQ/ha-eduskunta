@@ -94,6 +94,9 @@
       },
       "campaign_funding": {
         "name": "Vaalikampanjan kulut"
+      },
+      "lobbying_contacts": {
+        "name": "Lobbausyhteydenotot"
       }
     },
     "binary_sensor": {

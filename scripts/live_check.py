@@ -23,6 +23,13 @@ from custom_components.eduskunta.funding import (
     parse_disclosures,
 )
 from custom_components.eduskunta.interests import parse_interests
+from custom_components.eduskunta.lobbying import (
+    NOTIFICATIONS_URL,
+    TARGETS_URL,
+    TERMS_URL,
+    member_contacts,
+    parse_terms,
+)
 from custom_components.eduskunta.model import newest_first, summarize
 from custom_components.eduskunta.rollcall import parse_roll_call
 from custom_components.eduskunta.sessions import PlenarySession, session_status
@@ -85,6 +92,26 @@ async def main() -> None:
         )
         assert matched >= 180, f"only {matched} members matched to a funding disclosure"
         print(f"Funding 2023: {len(disclosures)} disclosures, {matched}/{len(members)} matched")
+
+        terms = parse_terms(await client.async_external_text(TERMS_URL) or "[]")
+        assert terms, "no published lobbying terms"
+        lobby_term = terms[0]
+        contacts = member_contacts(
+            lobby_term,
+            await client.async_external_text(TARGETS_URL.format(term=lobby_term.id)) or "[]",
+            await client.async_external_text(
+                NOTIFICATIONS_URL.format(term=lobby_term.id),
+                timeout=aiohttp.ClientTimeout(total=180),
+            )
+            or "[]",
+            {m["id"]: [f"{m['first_name']} {m['last_name']}"] for m in members},
+        )
+        lobbied = sum(1 for c in contacts.values() if c.count)
+        assert lobbied >= 100, f"only {lobbied} members matched to lobbying contacts"
+        print(
+            f"Lobbying {lobby_term.start}..{lobby_term.end}: {lobbied}/{len(members)} members, "
+            f"{sum(c.count for c in contacts.values())} contacts"
+        )
 
         interests = parse_interests(profile, "fi")
         print(f"Interests of {person}: {interests['count']} items, {len(interests['gifts'])} gifts")
