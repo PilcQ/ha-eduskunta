@@ -379,6 +379,11 @@ async def test_new_vote_fires_events(
     assert data["ballot"] == "no"
     assert data["deviated"] is True
     assert data["present"] is True
+    assert data["ballot_text"] == "No"
+    assert data["group_majority_text"] == "Yes"
+    assert data["result"] == new_votes[0].data["result"]
+    assert data["passed"] == new_votes[0].data["passed"]
+    assert data["matter_url"].startswith("https://www.eduskunta.fi/")
 
 
 async def test_new_speech_fires_event(

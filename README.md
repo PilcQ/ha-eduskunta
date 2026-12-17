@@ -144,23 +144,32 @@ Topics link straight to the matter's page on eduskunta.fi and MP names to their 
 
 ## Automation examples
 
-Notify when a followed MP votes against their own group:
+Get a message every time your MP votes: who voted, how, on what, the overall result and whether they followed their group's line:
 
 ```yaml
-alias: MP voted against their group
+alias: My MP voted
 triggers:
   - trigger: event
     event_type: eduskunta_member_vote
     event_data:
-      deviated: true
+      member_id: "1432"   # optional: leave out to get every followed MP
 actions:
   - action: notify.mobile_app_phone
     data:
-      title: "{{ trigger.event.data.member }} voted against their group"
+      title: "{{ trigger.event.data.member }} voted {{ trigger.event.data.ballot_text }}"
       message: >
-        {{ trigger.event.data.item }} ({{ trigger.event.data.matter }}):
-        voted {{ trigger.event.data.ballot }}, group {{ trigger.event.data.group_majority }}.
+        {{ trigger.event.data.item }} ({{ trigger.event.data.matter }}).
+        Result {{ trigger.event.data.result }},
+        {{ 'passed' if trigger.event.data.passed else 'rejected' }}.
+        {% if not trigger.event.data.present %}Absent from the vote.
+        {% elif trigger.event.data.deviated %}Voted AGAINST the group line
+        ({{ trigger.event.data.group }}: {{ trigger.event.data.group_majority_text }}).
+        {% else %}Followed the group line ({{ trigger.event.data.group }}).{% endif %}
+      data:
+        url: "{{ trigger.event.data.matter_url }}"
 ```
+
+Add `deviated: true` under `event_data` to hear only about votes against the group line.
 
 Watchdog for your own MP: notify when they miss a vote.
 
@@ -255,7 +264,7 @@ actions:
         url: "{{ trigger.event.data.url }}"
 ```
 
-Event data: `eduskunta_broadcast_started` has `title`, `channel`, `start`, `url`, `image`. `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
+Event data: `eduskunta_broadcast_started` has `title`, `channel`, `start`, `url`, `image`. `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `matter_url`, `start`, `member_id`, `member`, `ballot`, `ballot_text` (Jaa / Ei / Tyhjää / Poissa in your Home Assistant language), `present`, `group`, `group_majority`, `group_majority_text`, `deviated`, `result` (for example `123–64`) and `passed`. `eduskunta_member_speech` has `member_id`, `member`, `id`, `start`, `end`, `type`, `matter`, `title`, `matter_url`, `minutes`, `excerpt`. `eduskunta_member_initiative` has `member_id`, `member`, `id`, `type`, `type_name`, `title`, `date`, `status`, `decision`, `cosigners`, `url`.
 
 ## Roadmap
 

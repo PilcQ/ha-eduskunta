@@ -60,6 +60,12 @@ BLANK: Final = "blank"
 ABSENT: Final = "absent"
 BALLOTS: Final = (YES, NO, BLANK, ABSENT)
 API_BALLOT: Final = {YES: "Jaa", NO: "Ei", BLANK: "Tyhjää", ABSENT: "Poissa"}
+# Ballots in words, for event data that goes straight into notifications.
+BALLOT_TEXT: Final = {
+    "fi": {YES: "Jaa", NO: "Ei", BLANK: "Tyhjää", ABSENT: "Poissa"},
+    "sv": {YES: "Ja", NO: "Nej", BLANK: "Blankt", ABSENT: "Frånvarande"},
+    "en": {YES: "Yes", NO: "No", BLANK: "Blank", ABSENT: "Absent"},
+}
 
 EVENT_NEW_VOTE: Final = "eduskunta_new_vote"
 EVENT_MEMBER_VOTE: Final = "eduskunta_member_vote"

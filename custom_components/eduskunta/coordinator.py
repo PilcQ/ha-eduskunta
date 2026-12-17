@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
 from typing import Any
+from urllib.parse import quote
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -31,6 +32,7 @@ from .const import (
     ABSENT,
     AGENDA_INTERVAL,
     AGENDA_LOOKBACK,
+    BALLOT_TEXT,
     CONF_CLOSE_MARGIN,
     CONF_MEMBERS,
     DEFAULT_CLOSE_MARGIN,
@@ -47,6 +49,7 @@ from .const import (
     LATEST_COUNT,
     LOBBYING_INTERVAL,
     LOBBYING_TERMS,
+    MATTER_URL,
     MEETING_DAYS,
     PAGE_SIZE,
     PROFILE_INTERVAL,
@@ -787,6 +790,13 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             },
         )
         majority = vote.majority()
+        texts = BALLOT_TEXT.get(self.ui_language, BALLOT_TEXT["en"])
+        matter = vote.matter.get("fi")
+        result = {
+            "result": vote.result,
+            "passed": vote.passed,
+            "matter_url": MATTER_URL.format(quote(matter, safe="")) if matter else None,
+        }
         for person in self.members:
             ballot = vote.ballots.get(person)
             if ballot is None:
@@ -803,6 +813,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     "group": group,
                     "group_majority": majority.get(group) if group else None,
                     "deviated": vote.deviated(person, majority) or False,
+                    "ballot_text": texts.get(ballot, ballot),
+                    "group_majority_text": texts.get(majority.get(group)) if group else None,
+                    **result,
                 },
             )
 
