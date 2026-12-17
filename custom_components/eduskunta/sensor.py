@@ -14,10 +14,12 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
+from .background import background
 from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL, PHOTO_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
@@ -393,6 +395,27 @@ def _funding_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
     }
 
 
+def _background(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
+    profile = d.profiles.get(person or "")
+    if not profile:
+        return None
+    return background(profile, d.wikidata.get(person or ""), c.ui_language, dt_util.now().date())[
+        "age"
+    ]
+
+
+def _background_attrs(
+    c: EduskuntaCoordinator, d: EduskuntaData, person: str | None
+) -> dict[str, Any]:
+    profile = d.profiles.get(person or "")
+    if not profile:
+        return {}
+    data = background(profile, d.wikidata.get(person or ""), c.ui_language, dt_util.now().date())
+    data.pop("age")
+    data["profile_url"] = MEMBER_URL.format(person)
+    return data
+
+
 def _lobbying(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -> int | None:
     terms = d.lobbying.get(person or "")
     return terms[0].count if terms else None
@@ -476,6 +499,13 @@ MEMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         attrs_fn=_funding_attrs,
     ),
     EduskuntaSensorDescription(
+        key="background",
+        native_unit_of_measurement=UnitOfTime.YEARS,
+        detailed=True,
+        value_fn=_background,
+        attrs_fn=_background_attrs,
+    ),
+    EduskuntaSensorDescription(
         key="lobbying_contacts",
         state_class=SensorStateClass.MEASUREMENT,
         detailed=True,
@@ -555,5 +585,8 @@ class EduskuntaDetailSensor(EduskuntaSensor):
             "contacts",
             "methods",
             "previous_terms",
+            "education",
+            "career",
+            "social",
         }
     )

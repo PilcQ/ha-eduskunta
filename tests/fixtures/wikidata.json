@@ -1,0 +1,107 @@
+{
+ "head": {
+  "vars": []
+ },
+ "results": {
+  "bindings": [
+   {
+    "item": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q11881126"
+    },
+    "mp": {
+     "type": "literal",
+     "value": "1432"
+    },
+    "birth": {
+     "type": "literal",
+     "value": "1969-05-19T00:00:00Z"
+    },
+    "precision": {
+     "type": "literal",
+     "value": "11"
+    },
+    "website": {
+     "type": "literal",
+     "value": "https://www.markokilpi.com/"
+    },
+    "instagram": {
+     "type": "literal",
+     "value": "marko_kilpi"
+    },
+    "facebook": {
+     "type": "literal",
+     "value": "Kirjailija-Marko-Kilpi-174158305968359"
+    },
+    "wiki_fi": {
+     "type": "literal",
+     "value": "https://fi.wikipedia.org/wiki/Marko_Kilpi"
+    },
+    "wiki_sv": {
+     "type": "literal",
+     "value": "https://sv.wikipedia.org/wiki/Marko_Kilpi"
+    },
+    "wiki_en": {
+     "type": "literal",
+     "value": "https://en.wikipedia.org/wiki/Marko_Kilpi"
+    }
+   },
+   {
+    "item": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q11881126"
+    },
+    "mp": {
+     "type": "literal",
+     "value": "1432"
+    },
+    "birth": {
+     "type": "literal",
+     "value": "1969-05-19T00:00:00Z"
+    },
+    "precision": {
+     "type": "literal",
+     "value": "11"
+    },
+    "website": {
+     "type": "literal",
+     "value": "https://www.markokilpi.com/other"
+    },
+    "instagram": {
+     "type": "literal",
+     "value": "marko_kilpi"
+    },
+    "wiki_fi": {
+     "type": "literal",
+     "value": "https://fi.wikipedia.org/wiki/Marko_Kilpi"
+    }
+   },
+   {
+    "item": {
+     "type": "literal",
+     "value": "http://www.wikidata.org/entity/Q1"
+    },
+    "mp": {
+     "type": "literal",
+     "value": "9999"
+    },
+    "birth": {
+     "type": "literal",
+     "value": "1980-01-01T00:00:00Z"
+    },
+    "precision": {
+     "type": "literal",
+     "value": "9"
+    },
+    "mastodon": {
+     "type": "literal",
+     "value": "user@example.social"
+    },
+    "x": {
+     "type": "literal",
+     "value": "esimerkki"
+    }
+   }
+  ]
+ }
+}

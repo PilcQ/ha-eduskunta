@@ -97,6 +97,9 @@
       },
       "lobbying_contacts": {
         "name": "Lobbausyhteydenotot"
+      },
+      "background": {
+        "name": "Tausta"
       }
     },
     "binary_sensor": {

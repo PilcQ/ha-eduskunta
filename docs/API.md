@@ -91,3 +91,9 @@ Open API at `https://public.api.avoimuusrekisteri.fi` (OpenAPI spec `/swagger-js
 - `GET /open-data-target/all/{termId}`: contact targets `{id, fi: {organization, title, name}, sv, en}`. MPs are `organization: "Eduskunta", title: "Kansanedustaja", name: "First Last"` (187 named MPs in term 5); assistants have the title `Kansanedustajan avustaja`.
 - `GET /open-data-activity-notification/term/{termId}`: about 9 MB, 1,276 notifications in term 5. Each has `companyName`, `diaryNumber`, `activityNotificationDate` and `topics[]` with `contactTopicType` (`other` with free text in `contactTopicOther`, or `project` with `contactTopicProject {projectId, fi, sv}`) and `contactedTargets[] {contactedTargetId, contactMethods}`. Methods: `mail`, `meeting`, `online`, `phone`, `social_media`, `other`.
 - Public page of a notification: `https://www.avoimuusrekisteri.fi/ilmoitukset/toimintailmoitukset/toimintailmoitus/{diaryNumber}`.
+
+## Background links (Wikidata)
+
+SPARQL at `https://query.wikidata.org/sparql` (GET `query`, `format=json`; Wikimedia asks for a descriptive User-Agent). MPs have `wdt:P2181` = Parliament person number as a string, so one query with `VALUES ?mp { "1432" ... }` covers all followed MPs. Birth date via `p:P569/psv:P569` with `wikibase:timePrecision` (11 = day). Website `P856`; accounts X `P2002`, Instagram `P2003`, Facebook `P2013`, Threads `P11892`, Bluesky `P12361`, TikTok `P7085`, YouTube channel `P2397`, LinkedIn `P6634`, Mastodon `P4033` (`user@host`). Wikipedia articles via `schema:about` + `schema:isPartOf <https://fi.wikipedia.org/>`. Rows multiply over multi-valued properties, so they are merged per MP. A burst of about 20 queries answers HTTP 429 for 120 s.
+
+Parliament's own profile (`GET /kansanedustajat/{id}`) already has `syntymavuosi`, `syntymapaikka`, `kotikunta`, `ammatti`, `koulutukset[] {vuosi, nimi, oppilaitos}` and `tyoura {fi: [{tyopaikka, aikajakso}]}`.

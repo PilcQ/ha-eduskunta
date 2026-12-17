@@ -35,6 +35,8 @@ FUNDING_INTERVAL: Final = timedelta(days=7)
 # Lobbying contacts (avoimuusrekisteri.fi): half-year terms kept, refreshed weekly.
 LOBBYING_TERMS: Final = 2
 LOBBYING_INTERVAL: Final = timedelta(days=7)
+# Background links from Wikidata, refreshed weekly.
+WIKIDATA_INTERVAL: Final = timedelta(days=7)
 DOCUMENT_URL: Final = "https://www.eduskunta.fi/valtiopaivaasiakirjat/{}"
 
 # Votes fetched per search page. A vote with all 199 MPs is ~75 kB.

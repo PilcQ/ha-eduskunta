@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import EduskuntaClient, EduskuntaError
+from .background import SPARQL_URL, build_query, parse_wikidata
 from .const import (
     ABSENT,
     AGENDA_INTERVAL,
@@ -39,6 +40,7 @@ from .const import (
     STORAGE_VERSION,
     TERM_STATS_INTERVAL,
     UPDATE_INTERVAL,
+    WIKIDATA_INTERVAL,
 )
 from .funding import (
     DECLARATIONS_FILE,
@@ -98,6 +100,7 @@ class EduskuntaData:
     funding: dict[str, Disclosure | None] = field(default_factory=dict)
     funding_election: int | None = None
     lobbying: dict[str, list[MemberLobbying]] = field(default_factory=dict)
+    wikidata: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -140,6 +143,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._lobbying: dict[str, list[MemberLobbying]] = {}
         self._lobbying_at: datetime | None = None
         self._lobbying_task: asyncio.Task | None = None
+        self._wikidata: dict[str, dict[str, Any]] = {}
+        self._wikidata_at: datetime | None = None
 
     # --- configuration -------------------------------------------------------
 
@@ -150,6 +155,12 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
     @property
     def close_margin(self) -> int:
         return int(self.config_entry.options.get(CONF_CLOSE_MARGIN, DEFAULT_CLOSE_MARGIN))
+
+    @property
+    def ui_language(self) -> str:
+        """fi, sv or en, for texts the API has in English too."""
+        lang = (self.hass.config.language or "")[:2]
+        return lang if lang in ("fi", "sv", "en") else "fi"
 
     @property
     def language(self) -> str:
@@ -200,6 +211,15 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 self._lobbying_at = datetime.fromisoformat(lobbying["at"])
         except (KeyError, TypeError, ValueError):
             self._lobbying = {}
+        wikidata = stored.get("wikidata") or {}
+        if isinstance(wikidata.get("members"), dict):
+            self._wikidata = wikidata["members"]
+            try:
+                self._wikidata_at = (
+                    datetime.fromisoformat(wikidata["at"]) if wikidata.get("at") else None
+                )
+            except ValueError:
+                self._wikidata_at = None
         if stored.get("term_start"):
             self._term_start = date.fromisoformat(stored["term_start"])
         # Announce new votes only when there is history to compare with.
@@ -219,6 +239,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 "election": self._funding_election,
                 "at": self._funding_at.isoformat() if self._funding_at else None,
                 "members": {p: d.to_dict() if d else None for p, d in self._funding.items()},
+            },
+            "wikidata": {
+                "at": self._wikidata_at.isoformat() if self._wikidata_at else None,
+                "members": self._wikidata,
             },
             "lobbying": {
                 "at": self._lobbying_at.isoformat() if self._lobbying_at else None,
@@ -270,6 +294,16 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             ):
                 await self._async_fetch_funding()
                 self._funding_at = now
+            if (
+                self._wikidata_at is None
+                or now - self._wikidata_at > WIKIDATA_INTERVAL
+                or (
+                    now - self._wikidata_at > LOBBYING_RETRY
+                    and any(m not in self._wikidata for m in self.members)
+                )
+            ):
+                self._wikidata_at = now
+                await self._async_fetch_wikidata()
             if self._lobbying_task is None and (
                 self._lobbying_at is None
                 or now - self._lobbying_at > LOBBYING_INTERVAL
@@ -315,6 +349,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             sessions=list(self._sessions),
             funding={p: self._funding.get(p) for p in self.members},
             funding_election=self._funding_election,
+            wikidata={p: self._wikidata[p] for p in self.members if p in self._wikidata},
             lobbying={p: self._lobbying[p] for p in self.members if p in self._lobbying},
             roll_calls=sorted(
                 self._roll_calls.values(), key=lambda r: (r.day, r.title), reverse=True
@@ -360,6 +395,19 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             self._funding = funding
             self._funding_election = year
             return
+
+    async def _async_fetch_wikidata(self) -> None:
+        """Background links (website, social accounts, Wikipedia) of followed members."""
+        if not self.members:
+            return
+        try:
+            data = await self.client.async_sparql(SPARQL_URL, build_query(self.members))
+        except EduskuntaError as err:
+            _LOGGER.debug("Wikidata not available: %s", err)
+            return
+        found = parse_wikidata(data)
+        # A member missing from Wikidata gets an empty entry, so it is not asked again.
+        self._wikidata = {m: found.get(m, {}) for m in self.members}
 
     def _member_names(self) -> dict[str, list[str]]:
         names: dict[str, list[str]] = {}

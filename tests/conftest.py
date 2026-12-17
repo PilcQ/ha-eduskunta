@@ -103,6 +103,15 @@ def member_payload(person: str = "1432") -> dict[str, Any]:
         "kutsumanimi": first,
         "kotikunta": "Kuopio",
         "syntymavuosi": 1969,
+        "syntymapaikka": "Rovaniemi",
+        "koulutukset": [
+            {
+                "vuosi": None,
+                "nimi": {"fi": "Poliisin ammattitutkinto", "en": "Bachelor of Police Services"},
+                "oppilaitos": {"fi": None, "sv": None, "en": None},
+            }
+        ],
+        "tyoura": {"fi": [{"tyopaikka": "Mediafactory, toimitusjohtaja", "aikajakso": None}]},
         "ammatti": {"fi": "poliisi, kirjailija", "sv": "polis, författare", "en": "police officer"},
         "sahkoposti": "marko.kilpi@eduskunta.fi",
         "puhelinnumero": "09 432 3088",

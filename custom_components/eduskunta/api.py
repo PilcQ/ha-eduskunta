@@ -162,6 +162,22 @@ class EduskuntaClient:
         except UnicodeDecodeError:
             return raw.decode("cp1252")
 
+    async def async_sparql(self, url: str, query: str) -> dict[str, Any]:
+        """Run a SPARQL query (Wikidata asks clients to name themselves)."""
+        headers = {
+            "Accept": "application/sparql-results+json",
+            "User-Agent": "HomeAssistant-Eduskunta (https://github.com/PilcQ/ha-eduskunta)",
+        }
+        try:
+            async with self._session.get(
+                url, params={"query": query, "format": "json"}, headers=headers, timeout=TIMEOUT
+            ) as resp:
+                if resp.status >= 400:
+                    raise EduskuntaError(f"SPARQL: HTTP {resp.status}")
+                return await resp.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise EduskuntaError(f"SPARQL: {err}") from err
+
     async def async_count(self, expression: dict[str, Any]) -> int:
         data = await self._request(
             "POST", "search/count", {"category": "aanestys", "expression": expression}

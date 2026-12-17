@@ -97,6 +97,9 @@
       },
       "lobbying_contacts": {
         "name": "Lobbying contacts"
+      },
+      "background": {
+        "name": "Background"
       }
     },
     "binary_sensor": {

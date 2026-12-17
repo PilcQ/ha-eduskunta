@@ -52,6 +52,9 @@
       },
       "lobbying_contacts": {
         "default": "mdi:account-voice"
+      },
+      "background": {
+        "default": "mdi:card-account-details-outline"
       }
     },
     "binary_sensor": {

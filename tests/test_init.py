@@ -121,6 +121,10 @@ def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
             f"{lobbying}/open-data-activity-notification/term/{term}",
             text=(FIXTURES / "lobbying_notifications.json").read_text("utf-8"),
         )
+    aioclient_mock.get(
+        "https://query.wikidata.org/sparql",
+        text=(FIXTURES / "wikidata.json").read_text("utf-8"),
+    )
     aioclient_mock.post(COUNT, json={"count": 10})
     aioclient_mock.get(f"{API_BASE}/kansanedustajat/1432", json=member_payload("1432"))
     aioclient_mock.get(f"{API_BASE}/reference-data/vaalikaudet", json=TERMS)
@@ -212,6 +216,16 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert funding_state.attributes["election"] == 2023
     assert funding_state.attributes["declared"] is False
     assert hass.states.get("sensor.marko_kilpi_declared_interests") is not None
+
+    background = hass.states.get("sensor.marko_kilpi_background")
+    assert background.state == "57"
+    assert background.attributes["birth_date"] == "1969-05-19"
+    assert background.attributes["birthplace"] == "Rovaniemi"
+    assert background.attributes["education"][0]["name"] == "Bachelor of Police Services"
+    assert background.attributes["career"][0]["position"] == "Mediafactory, toimitusjohtaja"
+    assert background.attributes["website"] == "https://www.markokilpi.com/"
+    assert background.attributes["social"][0]["url"] == "https://www.instagram.com/marko_kilpi/"
+    assert background.attributes["wikipedia_url"].startswith("https://en.wikipedia.org/")
 
     # Lobbying runs in the background; the fictional register names nobody real.
     await hass.async_block_till_done(wait_background_tasks=True)

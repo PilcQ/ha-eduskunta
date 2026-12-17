@@ -15,6 +15,7 @@ import aiohttp
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from custom_components.eduskunta.api import EduskuntaClient
+from custom_components.eduskunta.background import SPARQL_URL, build_query, parse_wikidata
 from custom_components.eduskunta.funding import (
     DECLARATIONS_FILE,
     DONORS_FILE,
@@ -111,6 +112,17 @@ async def main() -> None:
         print(
             f"Lobbying {lobby_term.start}..{lobby_term.end}: {lobbied}/{len(members)} members, "
             f"{sum(c.count for c in contacts.values())} contacts"
+        )
+
+        wiki = parse_wikidata(
+            await client.async_sparql(SPARQL_URL, build_query([m["id"] for m in members]))
+        )
+        assert len(wiki) >= 150, f"only {len(wiki)} members found in Wikidata"
+        print(
+            f"Wikidata: {len(wiki)}/{len(members)} members, "
+            f"{sum(1 for w in wiki.values() if w['birth_date'])} birth dates, "
+            f"{sum(1 for w in wiki.values() if w['website'])} websites, "
+            f"{sum(1 for w in wiki.values() if w['social'])} with social accounts"
         )
 
         interests = parse_interests(profile, "fi")
