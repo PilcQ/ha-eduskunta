@@ -96,6 +96,27 @@ class EduskuntaClient:
         votes = [r["aanestys"] for r in data.get("results") or [] if r.get("aanestys")]
         return votes, total
 
+    async def async_plenary_agendas(self, since: date) -> list[dict[str, Any]]:
+        """Agendas (päiväjärjestys) of plenary sessions since a date, oldest first.
+
+        An agenda is published the day before its session, so the newest one
+        tells when Parliament sits next.
+        """
+        body = {
+            "category": "asiakirja",
+            "combinedSearch": False,
+            "maxResults": 300,
+            "expression": {
+                "and": [
+                    {"property": "asiakirjatyyppinimi", "match": "Päiväjärjestys"},
+                    {"property": "laadintapvm", "fromDate": since.isoformat(), "toDate": None},
+                ]
+            },
+            "sort": [{"property": "laadintapvm", "ascending": True}],
+        }
+        data = await self._request("POST", "search", body) or {}
+        return [r["asiakirja"] for r in data.get("results") or [] if r.get("asiakirja")]
+
     async def async_count(self, expression: dict[str, Any]) -> int:
         data = await self._request(
             "POST", "search/count", {"category": "aanestys", "expression": expression}

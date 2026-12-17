@@ -70,6 +70,14 @@
       },
       "parliamentary_group": {
         "name": "Parliamentary group"
+      },
+      "next_session": {
+        "name": "Next plenary session",
+        "state_attributes": {
+          "next_session_estimated": {
+            "name": "Estimated"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -92,6 +100,26 @@
         "state": {
           "on": "Against group",
           "off": "With group"
+        }
+      },
+      "session_break": {
+        "name": "Session break",
+        "state": {
+          "on": "On break",
+          "off": "In session"
+        },
+        "state_attributes": {
+          "break_type": {
+            "name": "Break",
+            "state": {
+              "christmas": "Christmas break",
+              "summer": "Summer break",
+              "autumn": "Autumn break",
+              "easter": "Easter break",
+              "winter": "Winter break",
+              "other": "Session break"
+            }
+          }
         }
       }
     }

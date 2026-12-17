@@ -60,8 +60,24 @@ def frozen(freezer: FrozenDateTimeFactory, hass: HomeAssistant) -> FrozenDateTim
     return freezer
 
 
+AGENDAS = [
+    {
+        "eduskuntatunnus": f"PJ {n}/2026 vp",
+        "laadintapvm": day,
+        "nimeketeksti": title,
+        "edktunnus": f"EDK-2026-AK-{n}",
+    }
+    for n, day, title in (
+        (134, "2026-12-16", "Keskiviikko 16.12.2026 klo 10.00"),
+        (135, "2026-12-17", "Torstai 17.12.2026 klo 10.00"),
+    )
+]
+
+
 def mock_api(aioclient_mock: AiohttpClientMocker, votes: list[dict]) -> None:
-    aioclient_mock.post(SEARCH, json=search_payload(votes))
+    payload = search_payload(votes)
+    payload["results"] += [{"type": "Asiakirja", "asiakirja": a} for a in AGENDAS]
+    aioclient_mock.post(SEARCH, json=payload)
     aioclient_mock.post(COUNT, json={"count": 10})
     aioclient_mock.get(f"{API_BASE}/kansanedustajat/1432", json=member_payload("1432"))
     aioclient_mock.get(f"{API_BASE}/reference-data/vaalikaudet", json=TERMS)
@@ -131,6 +147,15 @@ async def test_sensors(hass: HomeAssistant, frozen, aioclient_mock: AiohttpClien
     assert float(hass.states.get("sensor.eduskunta_average_attendance_12_months").state) == (
         round(100 * 11 / 12, 1)
     )
+
+    session_break = hass.states.get("binary_sensor.eduskunta_session_break")
+    assert session_break.state == "off"
+    assert session_break.attributes["sitting_today"] is True
+    next_session = hass.states.get("sensor.eduskunta_next_plenary_session")
+    assert next_session.state == "2026-12-17"
+    assert next_session.attributes["next_session_time"] == "10:00"
+    assert next_session.attributes["agenda"] == "PJ 135/2026 vp"
+    assert next_session.attributes["agenda_url"].endswith("EDK-2026-AK-135")
 
     ballot = hass.states.get("sensor.marko_kilpi_latest_vote")
     assert ballot.state == "no"

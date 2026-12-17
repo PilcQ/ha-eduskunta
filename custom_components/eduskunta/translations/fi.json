@@ -70,6 +70,14 @@
       },
       "parliamentary_group": {
         "name": "Eduskuntaryhmä"
+      },
+      "next_session": {
+        "name": "Seuraava täysistunto",
+        "state_attributes": {
+          "next_session_estimated": {
+            "name": "Arvio"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -92,6 +100,26 @@
         "state": {
           "on": "Ryhmää vastaan",
           "off": "Ryhmän mukana"
+        }
+      },
+      "session_break": {
+        "name": "Istuntotauko",
+        "state": {
+          "on": "Tauolla",
+          "off": "Istuntokausi"
+        },
+        "state_attributes": {
+          "break_type": {
+            "name": "Tauko",
+            "state": {
+              "christmas": "Joulutauko",
+              "summer": "Kesätauko",
+              "autumn": "Syystauko",
+              "easter": "Pääsiäistauko",
+              "winter": "Talvitauko",
+              "other": "Istuntotauko"
+            }
+          }
         }
       }
     }

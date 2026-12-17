@@ -18,6 +18,8 @@ from homeassistant.util import dt as dt_util
 from .api import EduskuntaClient, EduskuntaError
 from .const import (
     ABSENT,
+    AGENDA_INTERVAL,
+    AGENDA_LOOKBACK,
     CONF_CLOSE_MARGIN,
     CONF_MEMBERS,
     DEFAULT_CLOSE_MARGIN,
@@ -41,6 +43,7 @@ from .model import (
     newest_first,
     summarize,
 )
+from .sessions import PlenarySession, SessionStatus, session_status
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -63,6 +66,8 @@ class EduskuntaData:
     backfill_done: bool = False
     stats: dict[str, MemberStats] = field(default_factory=dict)
     chamber_attendance: float | None = None
+    sessions: list[PlenarySession] = field(default_factory=list)
+    session: SessionStatus | None = None
 
     @property
     def latest(self) -> VoteSummary | None:
@@ -96,6 +101,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._backfill_done = False
         self._backfill_task: asyncio.Task | None = None
         self._announce = False
+        self._sessions: list[PlenarySession] = []
+        self._agendas_at: datetime | None = None
 
     # --- configuration -------------------------------------------------------
 
@@ -178,6 +185,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if missing or self._term_at is None or now - self._term_at > TERM_STATS_INTERVAL:
                 await self._async_fetch_term_counts(None if self._term_at is None else missing)
                 self._term_at = now
+            if self._agendas_at is None or now - self._agendas_at > AGENDA_INTERVAL:
+                await self._async_fetch_agendas(now.date())
+                self._agendas_at = now
         except EduskuntaError as err:
             if not self._votes:
                 raise UpdateFailed(f"Eduskunta API unavailable: {err}") from err
@@ -208,7 +218,19 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             backfill_done=self._backfill_done,
             stats={p: member_stats(votes, p, majorities) for p in self.members},
             chamber_attendance=chamber_attendance(votes),
+            sessions=list(self._sessions),
+            session=session_status(self._sessions, dt_util.now()) if self._sessions else None,
         )
+
+    async def _async_fetch_agendas(self, today: date) -> None:
+        try:
+            docs = await self.client.async_plenary_agendas(today - AGENDA_LOOKBACK)
+        except EduskuntaError as err:
+            _LOGGER.debug("Plenary agendas not available: %s", err)
+            return
+        sessions = [s for doc in docs if (s := PlenarySession.from_api(doc))]
+        if sessions:
+            self._sessions = sessions
 
     async def _async_fetch_latest(self, year: int) -> list[VoteSummary]:
         raw, total = await self.client.async_votes(year=year, count=LATEST_COUNT)

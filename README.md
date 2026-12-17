@@ -27,6 +27,7 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Profile:** parliamentary group, electoral district, current committees, ministry, profession, contact details.
 - **Whole chamber:** latest vote result (for example `105–78`), its time, group majorities and the five votes before it, and the chamber's average attendance.
 - **Close vote** binary sensor that turns on when the Yes–No margin is under a threshold you choose (default 10).
+- **Session breaks:** a binary sensor tells when Parliament is on a break (Christmas, summer, autumn, Easter…), from when to when and how many days are left, and a sensor shows the date of the next plenary session.
 - **Events for automations:** `eduskunta_new_vote` for every new plenary vote and `eduskunta_member_vote` for each followed MP.
 - **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
 - **Languages:** Finnish, Swedish and English. Vote titles follow your Home Assistant language (Swedish or Finnish).
@@ -64,6 +65,10 @@ Change the members later under **Configure**. On the first start the integration
 | Latest vote time | timestamp | |
 | Average attendance (12 months) | % | `votes` |
 | Close vote | on / off | `margin`, `threshold` |
+| Session break | on / off | `break_type` (christmas, summer, autumn, easter, winter, other), `break_start`, `break_end`, `days_left`, `last_session`, `next_session`, `next_session_estimated`, `sitting_today` |
+| Next plenary session | date | `next_session_time`, `next_session_estimated`, `agenda`, `agenda_url` |
+
+**How the session status works.** Every plenary session gets an agenda (*päiväjärjestys*, for example *PJ 135/2026 vp*), published the day before. The integration reads the agendas: the last one tells when Parliament last sat and a newer one when it sits next. More than a week without a session is a break. When the next agenda is not out yet, the end is estimated from Parliament's yearly rhythm and `next_session_estimated` is `true`: after the Christmas break the spring session opens on the first Tuesday of February, and after the summer break plenary sessions resume on the first Tuesday of September. The estimate is replaced by the real date as soon as the agenda is published.
 
 ### Each followed member
 
@@ -97,7 +102,7 @@ device_id: <the MP's device>   # optional, defaults to the first followed MP
 type: custom:eduskunta-chamber-card
 ```
 
-Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
 
 ## Automation examples
 
@@ -165,6 +170,19 @@ actions:
   - action: notify.mobile_app_phone
     data:
       message: "Close vote {{ trigger.event.data.result }}: {{ trigger.event.data.item }}"
+```
+
+Remind yourself the day before Parliament returns from a break:
+
+```yaml
+alias: Parliament returns tomorrow
+triggers:
+  - trigger: template
+    value_template: "{{ state_attr('binary_sensor.eduskunta_session_break', 'days_left') == 1 }}"
+actions:
+  - action: notify.mobile_app_phone
+    data:
+      message: "Eduskunta returns from the break tomorrow."
 ```
 
 Event data: `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `result`, `yes`, `no`, `blank`, `absent`, `margin`, `close`, `passed`. `eduskunta_member_vote` has `vote_id`, `title`, `item`, `matter`, `start`, `member_id`, `member`, `ballot`, `present`, `group`, `group_majority`, `deviated`.

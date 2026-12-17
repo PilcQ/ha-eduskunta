@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -18,7 +18,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import BALLOTS, MATTER_URL, MEMBER_URL
+from .const import BALLOTS, DOCUMENT_URL, MATTER_URL, MEMBER_URL
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
 from .model import MemberStats, VoteSummary, localized
@@ -46,6 +46,29 @@ def vote_attributes(coordinator: EduskuntaCoordinator, vote: VoteSummary) -> dic
         "start": vote.start,
         "session": vote.session_id,
         "api_url": VOTE_API_URL.format(vote.id),
+    }
+
+
+def session_attributes(d: EduskuntaData) -> dict[str, Any]:
+    """Session calendar attributes shared by the break and next session entities."""
+    status = d.session
+    if status is None:
+        return {}
+    last, nxt = status.last_session, status.next_session
+    return {
+        "sitting_today": status.sitting_today,
+        "break_type": status.break_type,
+        "break_start": status.break_start.isoformat() if status.break_start else None,
+        "break_end": status.break_end.isoformat() if status.break_end else None,
+        "days_left": status.days_left,
+        "last_session": last.day.isoformat() if last else None,
+        "next_session": status.next_day.isoformat() if status.next_day else None,
+        "next_session_estimated": status.next_estimated,
+        "next_session_time": (
+            f"{nxt.hour:02d}:{nxt.minute:02d}" if nxt and nxt.hour is not None else None
+        ),
+        "agenda": nxt.agenda if nxt else None,
+        "agenda_url": DOCUMENT_URL.format(nxt.doc_id) if nxt and nxt.doc_id else None,
     }
 
 
@@ -116,6 +139,14 @@ def _chamber_attendance_attrs(
     return {"votes": len(d.votes), "history_complete": d.backfill_done}
 
 
+def _next_session(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> date | None:
+    return d.session.next_day if d.session else None
+
+
+def _next_session_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    return session_attributes(d)
+
+
 CHAMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
     EduskuntaSensorDescription(
         key="latest_vote",
@@ -134,6 +165,12 @@ CHAMBER_SENSORS: tuple[EduskuntaSensorDescription, ...] = (
         suggested_display_precision=1,
         value_fn=_chamber_attendance,
         attrs_fn=_chamber_attendance_attrs,
+    ),
+    EduskuntaSensorDescription(
+        key="next_session",
+        device_class=SensorDeviceClass.DATE,
+        value_fn=_next_session,
+        attrs_fn=_next_session_attrs,
     ),
 )
 

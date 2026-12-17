@@ -14,7 +14,7 @@ from .const import ABSENT
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, EduskuntaData
 from .entity import EduskuntaEntity
 from .model import VoteSummary
-from .sensor import vote_attributes
+from .sensor import session_attributes, vote_attributes
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -67,8 +67,17 @@ def _vote_attrs(c: EduskuntaCoordinator, d: EduskuntaData, person: str | None) -
     }
 
 
+def _on_break(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> bool | None:
+    return d.session.on_break if d.session else None
+
+
+def _break_attrs(c: EduskuntaCoordinator, d: EduskuntaData, _: str | None) -> dict[str, Any]:
+    return session_attributes(d)
+
+
 CHAMBER_BINARY: tuple[EduskuntaBinaryDescription, ...] = (
     EduskuntaBinaryDescription(key="close_vote", value_fn=_close, attrs_fn=_close_attrs),
+    EduskuntaBinaryDescription(key="session_break", value_fn=_on_break, attrs_fn=_break_attrs),
 )
 
 MEMBER_BINARY: tuple[EduskuntaBinaryDescription, ...] = (

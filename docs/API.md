@@ -53,3 +53,20 @@ Each vote (~75 kB) contains `aanestystulos` (`jaa`, `ei`, `tyhjia`, `poissa`, `y
 - Speeches: search category `puheenvuoro`.
 - Bills, budget motions and written questions: category `valtiopaivaasia` (written questions: `asiakirjatyyppikoodi = KK`).
 - Events: category `tapahtuma`.
+
+## Plenary agendas (session status)
+
+There is no session calendar endpoint. The integration searches the agendas of plenary sessions instead:
+
+```json
+POST /search
+{"category": "asiakirja", "combinedSearch": false, "maxResults": 300,
+ "expression": {"and": [
+   {"property": "asiakirjatyyppinimi", "match": "Päiväjärjestys"},
+   {"property": "laadintapvm", "fromDate": "2026-08-19", "toDate": null}]},
+ "sort": [{"property": "laadintapvm", "ascending": true}]}
+```
+
+Only results whose `eduskuntatunnus` starts with `PJ ` are plenary agendas (the type also covers the Grand Committee's, `SuVE …`). `laadintapvm` is the session date and `nimeketeksti` reads like `Torstai 17.12.2026 klo 10.00`. An agenda is published the day before the session. The page is `https://www.eduskunta.fi/valtiopaivaasiakirjat/{edktunnus}`.
+
+Gaps between sessions 2023–2026: Christmas break from about 20.12 to the first Tuesday of February, summer break from late June or July to the first Tuesday of September, an 11-day autumn break around week 44 and an 11-day Easter break. Normal weeks have sessions Tuesday to Friday.

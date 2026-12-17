@@ -70,6 +70,14 @@
       },
       "parliamentary_group": {
         "name": "Riksdagsgrupp"
+      },
+      "next_session": {
+        "name": "Nästa plenum",
+        "state_attributes": {
+          "next_session_estimated": {
+            "name": "Uppskattad"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -92,6 +100,26 @@
         "state": {
           "on": "Mot gruppen",
           "off": "Med gruppen"
+        }
+      },
+      "session_break": {
+        "name": "Sessionsuppehåll",
+        "state": {
+          "on": "Uppehåll",
+          "off": "Session pågår"
+        },
+        "state_attributes": {
+          "break_type": {
+            "name": "Uppehåll",
+            "state": {
+              "christmas": "Jöluppehåll",
+              "summer": "Sommaruppehåll",
+              "autumn": "Höstuppehåll",
+              "easter": "Påskuppehåll",
+              "winter": "Vinteruppehåll",
+              "other": "Sessionsuppehåll"
+            }
+          }
         }
       }
     }

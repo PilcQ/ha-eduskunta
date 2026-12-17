@@ -23,6 +23,10 @@ DEFAULT_TERM_START: Final = date(2023, 4, 5)
 UPDATE_INTERVAL: Final = timedelta(minutes=10)
 PROFILE_INTERVAL: Final = timedelta(hours=12)
 TERM_STATS_INTERVAL: Final = timedelta(hours=3)
+# Plenary agendas: how often to look for a newly published one, and how far back.
+AGENDA_INTERVAL: Final = timedelta(minutes=30)
+AGENDA_LOOKBACK: Final = timedelta(days=120)
+DOCUMENT_URL: Final = "https://www.eduskunta.fi/valtiopaivaasiakirjat/{}"
 
 # Votes fetched per search page. A vote with all 199 MPs is ~75 kB.
 PAGE_SIZE: Final = 25
