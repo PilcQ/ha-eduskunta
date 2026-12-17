@@ -105,3 +105,13 @@ Parliament's own profile (`GET /kansanedustajat/{id}`) already has `syntymavuosi
 ## Initiatives and written questions
 
 `POST /search` with `category: "valtiopaivaasia"`. Fields are `{fi, sv}` objects. The first signer is a nested list that can only be filtered with `{property: "ensimmainenAllekirjoittaja.fi", with: {and: [{property: "henkilonro", match: "1432"}]}}`; dotted paths such as `ensimmainenAllekirjoittaja.henkilonro` match nothing. `fields: {operation: "include", list: [...]}` keeps the answer small. Types (`asiakirjatyyppikoodi.fi`): `KK` written question, `LA` legislative, `TPA` action, `TAA` budget, `LTA` supplementary budget, `KAA` debate initiative. `tila` is Vireillä / Käsittelyssä / Käsitelty and `kokonaispaatosnimi` for example Vastattu or Hylätty.
+
+## Plenary and committee agendas
+
+`POST /search` with `category: "asiakirja"` and `{or: [{property: "asiakirjatyyppinimi", match: "Esityslista"}, {property: "asiakirjatyyppinimi", match: "Päiväjärjestys"}]}` plus a `laadintapvm` range. `toimijaLaatija.yhteiso` names the body (`Täysistunto` for plenary sessions, for example `perustuslakivaliokunta` for committees; the Grand Committee also uses Päiväjärjestys). `laadintapvm` is the meeting day and `nimeketeksti` has the time (`Tiistai 12.1.2027 klo 12.00`). Committee agendas are often published weeks ahead. Swedish copies are separate documents (`kielikoodi: "sv"`).
+
+The HTML (`GET /asiakirjat/edktunnus/{id}/html`) lists items as `div.Asiakohta` (procedural ones such as the roll call are `div.MuuAsiakohta`): `.KohtaNumeroTeksti`, the first `.NimekeTeksti` as the title, `.KohtaAsia .EduskuntaTunnus a` as the matter, `.Toimenpide .ValiotsikkoTeksti` as the stage and `.Toimenpide .edk-KappaleKooste` as a note.
+
+## Speakers
+
+`POST /aggregations/unique-by` with `{category: "puheenvuoro", agg: {unique: {terms: ["puhuja.henkilonro", "puhuja.etunimi", "puhuja.sukunimi", "puhuja.eduskuntaryhma_tunnus"], filter: {and: [{property: "aloitushetki", fromDate: "2026-11-17"}]}}}}` returns `results[] {key: {puhujaHenkilonro, puhujaEtunimi, puhujaSukunimi, puhujaEduskuntaryhma_tunnus}, docCount}`. A top-level `expression` is ignored by aggregations, so the period must be in `unique.filter`. The group comes as `KOK01~KANSALLISEN KOKOOMUKSEN EDUSKUNTARYHMÄ`.

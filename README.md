@@ -35,6 +35,7 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 - **Session breaks:** a binary sensor tells when Parliament is on a break (Christmas, summer, autumn, Easter…), from when to when and how many days are left, and a sensor shows the date of the next plenary session.
 - **Speeches:** how many plenary speeches the MP has given this term and in the last 12 months, and the newest five with time, type, topic and an excerpt. Updated within half an hour.
 - **Initiatives and written questions:** everything the MP has filed as first signer this term (written questions, legislative, action, budget and debate initiatives), how many questions were answered, and the newest items with their status.
+- **Whole chamber:** the agenda of the next plenary session, every committee meeting of the next two weeks (with your MPs' committees marked) and the most active speakers of the last 30 days.
 - **Events for automations:** `eduskunta_new_vote` for every new plenary vote, `eduskunta_member_vote` for each followed MP, `eduskunta_member_speech` when a followed MP speaks and `eduskunta_member_initiative` when they file an initiative or a question.
 - **Dashboard cards included:** a member card and a chamber card install and register themselves together with the integration.
 - **Languages:** Finnish, Swedish and English. Vote titles follow your Home Assistant language (Swedish or Finnish).
@@ -74,8 +75,13 @@ Change the members later under **Configure**. On the first start the integration
 | Close vote | on / off | `margin`, `threshold` |
 | Session break | on / off | `break_type` (christmas, summer, autumn, easter, winter, other), `break_start`, `break_end`, `days_left`, `last_session`, `next_session`, `next_session_estimated`, `sitting_today` |
 | Next plenary session | date | `next_session_time`, `next_session_estimated`, `agenda`, `agenda_url` |
+| Plenary agenda | number of items | `agenda`, `date`, `time`, `url`, `items` (number, title, matter, matter_url, stage, note) |
+| Committee meetings | meetings in the next 2 weeks | `days_ahead`, `meetings` (body, id, date, time, url, item_count, items, followed_members) |
+| Speeches in the last 30 days | count | `since`, `speakers` (top 10: member_id, name, group, count, followed) |
 
 **How the session status works.** Every plenary session gets an agenda (*päiväjärjestys*, for example *PJ 135/2026 vp*), published the day before. The integration reads the agendas: the last one tells when Parliament last sat and a newer one when it sits next. More than a week without a session is a break. When the next agenda is not out yet, the end is estimated from Parliament's yearly rhythm and `next_session_estimated` is `true`: after the Christmas break the spring session opens on the first Tuesday of February, and after the summer break plenary sessions resume on the first Tuesday of September. The estimate is replaced by the real date as soon as the agenda is published.
+
+**Plenary agenda, committee meetings and speakers.** The *Plenary agenda* sensor lists the items of today's or the next plenary session: the matter, its title and the stage, for example *Toinen käsittely*. *Committee meetings* lists every committee meeting of the next two weeks from the committees' own agendas (*esityslista*), which are often published weeks ahead, and marks the meetings of committees your followed MPs sit on. *Speeches in the last 30 days* counts all plenary speeches and lists the ten most active speakers; committee chairs presenting their reports (for example the budget) naturally rank high. Agendas are checked every 30 minutes and the speaker statistics every three hours.
 
 ### Each followed member
 
@@ -231,7 +237,7 @@ Event data: `eduskunta_new_vote` has `vote_id`, `title`, `item`, `matter`, `star
 
 ## Roadmap
 
-Next: more whole-chamber views (the day's agenda, the busiest speakers, committee meetings). Ideas are welcome as issues. See [docs/API.md](docs/API.md) for how the data is fetched.
+Version 2 is complete. Ideas are welcome as issues. See [docs/API.md](docs/API.md) for how the data is fetched.
 
 ## Contributing
 
