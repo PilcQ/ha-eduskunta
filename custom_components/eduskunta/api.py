@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date
+import json
 import logging
 from typing import Any
 
@@ -47,7 +48,7 @@ class EduskuntaClient:
                         raise EduskuntaError(f"{method} {path}: HTTP {resp.status} {text[:200]}")
                     if text:
                         return await resp.text()
-                    return await resp.json(content_type=None)
+                    return await asyncio.to_thread(json.loads, await resp.read())
             except (aiohttp.ClientError, TimeoutError, EduskuntaError) as err:
                 last = err
                 if attempt == 0:
@@ -239,7 +240,7 @@ class EduskuntaClient:
             ) as resp:
                 if resp.status >= 400:
                     raise EduskuntaError(f"SPARQL: HTTP {resp.status}")
-                return await resp.json(content_type=None)
+                return await asyncio.to_thread(json.loads, await resp.read())
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise EduskuntaError(f"SPARQL: {err}") from err
 
