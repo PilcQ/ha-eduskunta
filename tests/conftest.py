@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import functools
+import importlib
 from typing import Any
 
 import pytest
@@ -151,3 +154,38 @@ TERMS = [
     {"tunnus": "2019 - 2022", "alkupvm": "2019-04-17", "loppupvm": "2023-04-04"},
     {"tunnus": "2023 -", "alkupvm": "2023-04-05", "loppupvm": None},
 ]
+
+
+# Slow parsing that must run in an executor thread, never in Home Assistant's event loop.
+# Add every new parser here as "module used from.function".
+PARSERS = [
+    "custom_components.eduskunta.coordinator.member_contacts",
+    "custom_components.eduskunta.coordinator.parse_agenda",
+    "custom_components.eduskunta.coordinator.parse_broadcasts",
+    "custom_components.eduskunta.coordinator.parse_disclosures",
+    "custom_components.eduskunta.coordinator.parse_live_session",
+    "custom_components.eduskunta.coordinator.parse_roll_call",
+    "custom_components.eduskunta.coordinator.parse_stream_url",
+]
+
+
+def _only_outside_event_loop(func, name):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return func(*args, **kwargs)
+        raise AssertionError(f"{name} ran in the event loop; use an executor job")
+
+    return wrapper
+
+
+@pytest.fixture(autouse=True)
+def no_parsing_in_event_loop(monkeypatch):
+    """Fail every test in which a parser blocks the event loop."""
+    for name in PARSERS:
+        module, _, attribute = name.rpartition(".")
+        owner = importlib.import_module(module)
+        guarded = _only_outside_event_loop(getattr(owner, attribute), name)
+        monkeypatch.setattr(owner, attribute, guarded)

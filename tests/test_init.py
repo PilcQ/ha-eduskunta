@@ -384,7 +384,7 @@ async def test_new_vote_fires_events(
     mock_api(aioclient_mock, [LATEST, OLDER])
     frozen.tick(timedelta(minutes=11))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert hass.states.get("sensor.marko_kilpi_latest_vote").state == "no"
     assert len(new_votes) == 1
@@ -417,7 +417,7 @@ async def test_builtin_notifications(
     mock_api(aioclient_mock, [LATEST, OLDER], live=0)
     frozen.tick(timedelta(minutes=11))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     titles = [c.data["title"] for c in calls]
     assert "Marko Kilpi voted No" in titles
@@ -463,7 +463,7 @@ async def test_new_speech_fires_event(
     mock_api(aioclient_mock, [OLDER], speeches=2)
     frozen.tick(timedelta(minutes=31))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     assert len(events) == 1
     assert events[0].data["member"] == "Marko Kilpi"
@@ -485,7 +485,7 @@ async def test_live_broadcast(
     mock_api(aioclient_mock, [OLDER], live=0)
     frozen.tick(timedelta(minutes=11))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
 
     state = hass.states.get("binary_sensor.eduskunta_live_broadcast")
     assert state.state == "on"
@@ -516,7 +516,7 @@ async def test_followed_member_speaking_now(
     mock_api(aioclient_mock, [OLDER], live=0)
     frozen.tick(timedelta(seconds=46))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(events) == 1
     assert events[0].data["member"] == "Marko Kilpi"
     assert events[0].data["topic"].startswith("Pääluokka 32")
@@ -525,10 +525,10 @@ async def test_followed_member_speaking_now(
     # The same speech is not announced again on the next live check.
     frozen.tick(timedelta(seconds=46))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     frozen.tick(timedelta(seconds=46))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert len(events) == 1
 
 

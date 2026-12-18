@@ -469,7 +469,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             except EduskuntaError as err:
                 _LOGGER.debug("Campaign funding %s not available: %s", year, err)
                 continue
-            disclosures = parse_disclosures(declarations, donors or "")
+            disclosures = await self.hass.async_add_executor_job(
+                parse_disclosures, declarations, donors or ""
+            )
             if not disclosures:
                 continue
             funding: dict[str, Disclosure | None] = {}
@@ -517,7 +519,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 except EduskuntaError as err:
                     _LOGGER.debug("Agenda %s not available: %s", meeting["id"], err)
                     page = ""
-                cached = {"published": meeting["published"], "items": parse_agenda(page)}
+                items = await self.hass.async_add_executor_job(parse_agenda, page)
+                cached = {"published": meeting["published"], "items": items}
                 self._agenda_items[meeting["doc_id"]] = cached
             meeting["item_count"] = len(cached["items"])
             meeting["items"] = cached["items"][: 30 if meeting["plenary"] else ITEMS_KEPT]
@@ -611,7 +614,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         except EduskuntaError as err:
             _LOGGER.debug("Broadcast page not available: %s", err)
             return
-        events = parse_broadcasts(page or "")
+        events = await self.hass.async_add_executor_job(parse_broadcasts, page or "")
         if not events:
             return
         # Streams of live broadcasts and of the newest plenary recording (for the TV card).
@@ -624,7 +627,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if event["id"] not in self._streams:
                 try:
                     page = await self.client.async_external_text(broadcast_url(event, "fi"))
-                    self._streams[event["id"]] = parse_stream_url(page or "")
+                    self._streams[event["id"]] = await self.hass.async_add_executor_job(
+                        parse_stream_url, page or ""
+                    )
                 except EduskuntaError as err:
                     _LOGGER.debug("Stream of %s not available: %s", event["path"], err)
             event["stream_url"] = self._streams.get(event["id"])
@@ -679,12 +684,14 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._live_busy = True
         try:
             page = await self.client.async_external_text(broadcast_url(plenary, "fi"))
+            session = await self.hass.async_add_executor_job(
+                parse_live_session, page or "", self.ui_language
+            )
         except EduskuntaError as err:
             _LOGGER.debug("Live session not available: %s", err)
             return
         finally:
             self._live_busy = False
-        session = parse_live_session(page or "", self.ui_language)
         if session is None:
             return
         old = (self._live_session or {}).get("speaker") or {}
@@ -781,7 +788,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 page = await self.client.async_document_html(doc_id)
                 if not page:
                     continue
-                self._roll_calls[doc_id] = parse_roll_call(
+                self._roll_calls[doc_id] = await self.hass.async_add_executor_job(
+                    parse_roll_call,
                     doc_id,
                     date.fromisoformat(doc["laadintapvm"][:10]),
                     doc.get("nimeketeksti") or "",
