@@ -89,7 +89,7 @@ Messages are in Finnish, Swedish or English like your Home Assistant, and tappin
 | Latest vote time | timestamp | |
 | Average attendance (12 months) | % | `votes` |
 | Close vote | on / off | `margin`, `threshold` |
-| Session break | on / off | `break_type` (christmas, summer, autumn, easter, winter, other), `break_start`, `break_end`, `days_left`, `last_session`, `next_session`, `next_session_estimated`, `sitting_today` |
+| Session break | on / off | `break_type` (christmas, summer, autumn, easter, winter, election, other), `break_start`, `break_end`, `days_left`, `election_day`, `last_session`, `next_session`, `next_session_estimated`, `sitting_today` |
 | Next plenary session | date | `next_session_time`, `next_session_estimated`, `agenda`, `agenda_url` |
 | Plenary agenda | number of items | `agenda`, `date`, `time`, `url`, `items` (number, title, matter, matter_url, stage, note) |
 | Committee meetings | meetings in the next 2 weeks | `days_ahead`, `meetings` (body, id, date, time, url, item_count, items, followed_members) |

@@ -6,10 +6,12 @@ from custom_components.eduskunta.sessions import (
     AUTUMN,
     CHRISTMAS,
     EASTER,
+    ELECTION,
     OTHER,
     SUMMER,
     PlenarySession,
     easter,
+    election_day,
     session_status,
 )
 
@@ -88,3 +90,30 @@ def test_unannounced_gap_has_no_end():
     assert status.break_type == OTHER
     assert status.break_end is None
     assert status.days_left is None
+
+
+def test_election_day():
+    assert election_day(2027) == date(2027, 4, 18)
+    assert election_day(2023) == date(2023, 4, 2)
+    assert election_day(2031) == date(2031, 4, 20)
+    assert election_day(2026) is None
+
+
+def test_election_break_before_parliamentary_election():
+    status = session_status([s("2027-03-11"), s("2027-04-28")], at("2027-03-20"))
+    assert status.on_break
+    assert status.break_type == ELECTION  # Easter 28.3.2027 falls inside it
+    assert status.election_day == date(2027, 4, 18)
+    assert status.break_end == date(2027, 4, 27)
+
+
+def test_unannounced_election_break():
+    status = session_status([s("2027-03-12")], at("2027-03-20"))
+    assert status.break_type == ELECTION
+    assert status.break_end is None
+
+
+def test_winter_break_in_election_year_stays_winter():
+    status = session_status([s("2027-02-19"), s("2027-03-02")], at("2027-02-24"))
+    assert status.break_type != ELECTION
+    assert status.election_day is None
