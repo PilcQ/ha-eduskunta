@@ -70,6 +70,7 @@ def session_attributes(d: EduskuntaData) -> dict[str, Any]:
         "break_start": status.break_start.isoformat() if status.break_start else None,
         "break_end": status.break_end.isoformat() if status.break_end else None,
         "days_left": status.days_left,
+        "election_day": status.election_day.isoformat() if status.election_day else None,
         "last_session": last.day.isoformat() if last else None,
         "next_session": status.next_day.isoformat() if status.next_day else None,
         "next_session_estimated": status.next_estimated,

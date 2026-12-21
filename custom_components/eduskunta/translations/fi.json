@@ -158,6 +158,7 @@
               "autumn": "Syystauko",
               "easter": "Pääsiäistauko",
               "winter": "Talvitauko",
+              "election": "Vaalitauko",
               "other": "Istuntotauko"
             }
           }

@@ -158,6 +158,7 @@
               "autumn": "Autumn break",
               "easter": "Easter break",
               "winter": "Winter break",
+              "election": "Election break",
               "other": "Session break"
             }
           }
