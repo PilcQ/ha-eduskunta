@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
+import re
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant import config_entries
@@ -602,7 +603,15 @@ async def test_card_is_served_and_registered(
     client = await hass_client()
     resp = await client.get(CARD_URL)
     assert resp.status == 200
-    assert "eduskunta-member-card" in await resp.text()
+    card = await resp.text()
+    assert "eduskunta-member-card" in card
+    # Every picture the card asks for is served.
+    keys = json.loads(re.search(r"const PICTURES = (\[.*?\]);", card)[1])
+    assert len(keys) == 11
+    for key in keys:
+        resp = await client.get(f"/eduskunta/pictures/{key}.webp")
+        assert resp.status == 200, key
+        assert resp.content_type == "image/webp"
 
 
 async def test_diagnostics(

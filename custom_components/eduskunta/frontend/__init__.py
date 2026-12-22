@@ -19,6 +19,9 @@ DATA_REGISTERED = "eduskunta_card_registered"
 # served by Home Assistant itself so no third-party CDN is contacted.
 HLS_FILE = "hls.light.min.js"
 HLS_URL = f"/eduskunta/{HLS_FILE}"
+# Pictures of Parliament House per season, break and holiday; the card adds ?v=<version>.
+PICTURES_DIR = "pictures"
+PICTURES_URL = f"/eduskunta/{PICTURES_DIR}"
 
 
 def card_version() -> str:
@@ -38,8 +41,13 @@ async def async_register_card(hass: HomeAssistant) -> None:
     path = str(Path(__file__).parent / CARD_FILE)
     version = await hass.async_add_executor_job(card_version)
     hls = str(Path(__file__).parent / HLS_FILE)
+    pictures = str(Path(__file__).parent / PICTURES_DIR)
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(CARD_URL, path, False), StaticPathConfig(HLS_URL, hls, True)]
+        [
+            StaticPathConfig(CARD_URL, path, False),
+            StaticPathConfig(HLS_URL, hls, True),
+            StaticPathConfig(PICTURES_URL, pictures, True),
+        ]
     )
     # The version in the query string makes browsers fetch a new card after an update.
     add_extra_js_url(hass, f"{CARD_URL}?v={version}")
