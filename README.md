@@ -161,11 +161,28 @@ type: custom:eduskunta-tv-card   # Eduskunta TV: watch live in the card, or see 
 <p align="center"><img src="https://raw.githubusercontent.com/PilcQ/ha-eduskunta/main/images/tv.png" alt="Eduskunta TV card" width="820"></p>
 <p align="center"><sub>Eduskunta TV card, live (left) and off air (right), with example data.</sub></p>
 
-The chamber and TV cards show Parliament House in a picture that follows the season, the session break and Finnish holidays (New Year, May Day, Midsummer and Independence Day). To use your own pictures, turn on **Use your own picture** in the card editor; see [Your own pictures](https://github.com/PilcQ/eduskunta-card#your-own-pictures).
+The chamber and TV cards show Parliament House in a picture that follows the season, the session break and Finnish holidays (New Year, May Day, Midsummer and Independence Day). To use your own pictures, turn on **Use your own picture** in the card editor; see [Your own pictures](#your-own-pictures).
 
 <p align="center"><img src="https://raw.githubusercontent.com/PilcQ/ha-eduskunta/main/images/pictures.png" alt="Eduskunta TV card with the pictures of the seasons, breaks and holidays" width="820"></p>
 
 Topics link straight to the matter's page on eduskunta.fi and MP names to their profile. The member card shows the MP's official portrait from eduskunta.fi, a red **SUORA · Täysistunto** chip while the plenary session is on air, the latest roll call (for example *Poissa 16.12.2026 · eduskuntatehtävä* and *Poissa 3/20 istunnosta*), collapsible sections for the newest speeches, the initiatives and written questions, the background (education, career and links), the declarations of interest, the campaign funding and the lobbying contacts, the latest ballot as a coloured chip (green Yes, red No, yellow Blank, grey Absent), a warning when the MP voted against their group, attendance compared with the chamber average, the term's vote distribution, current committees and an **Ask by email** button: it opens your email app with the MP's address, the latest vote as the subject and the start of the message ready. The chamber card shows a red **SUORA** badge with the broadcast's title and a **Katso** button while Parliament is live (and otherwise the next scheduled broadcast in one quiet line), whether Parliament is in session or on a break (for example *Joulutauko 18.12.2026–1.2.2027 · vielä 46 pv*) and the next plenary session, the latest result, a Close vote badge, each group's majority and the previous votes. If your browser shows an old card after an update, reload the page.
+
+### Your own pictures
+
+Turn on **Use your own picture** (*Käytä omaa kuvaa*) in the editor of the chamber card or the TV card. The same picture works in both.
+
+| | |
+| --- | --- |
+| Size | **1600 × 900 px**, landscape, 16:9 |
+| Format | WebP (recommended), JPG or PNG, under 300 KB |
+| Main subject | 260–450 px from the top; the chamber card shows only a 120 px high strip there, the TV card the whole picture |
+| Below the subject | calm, because the cards write their text there |
+| Where to save | `/config/www/eduskunta/my-picture.webp` |
+| Address in the card | `/local/eduskunta/my-picture.webp`, or an `https://` address |
+
+You can use one picture for everything or a different one for each season, session break and holiday.
+
+**[Full instructions, template and YAML examples in the card's README](https://github.com/PilcQ/eduskunta-card#your-own-pictures)**
 
 ## Blueprints
 
