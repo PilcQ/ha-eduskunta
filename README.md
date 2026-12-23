@@ -19,6 +19,8 @@ Follow the members of the Parliament of Finland you care about, right in Home As
 
 > 🇫🇮 **Suomeksi:** Seuraa valitsemiasi kansanedustajia Home Assistantissa: miten he äänestivät viimeksi, olivatko paikalla, kuinka usein he äänestävät oman eduskuntaryhmänsä enemmistöä vastaan ja mikä oli koko salin viimeisimmän äänestyksen tulos. Tiedot tulevat Eduskunnan avoimen datan rajapinnasta lähes reaaliajassa. Käyttöliittymä on suomeksi, ruotsiksi ja englanniksi.
 
+> 🌐 **Suomeksi, kuvien kanssa:** [mitä integraatio tekee ja miten saat sen käyttöön](https://www.kulppalabs.fi/home-assistant/eduskunta/) · *Introduction in Finnish at Kulppa Labs*
+
 ## Features
 
 - **Pick any sitting MPs** in the setup dialog. Each one gets a device of their own.
@@ -363,6 +365,8 @@ Version 2 is complete, and live broadcasts were added in 0.5.0. Ideas are welcom
 Issues and pull requests are welcome.
 
 ## Support
+
+More integrations and phone apps for Finland: [Kulppa Labs](https://www.kulppalabs.fi/home-assistant/).
 
 If this integration helps you keep an eye on Parliament, you can support its development:
 
