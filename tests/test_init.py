@@ -570,11 +570,12 @@ async def test_removing_entry_deletes_stored_history(
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
+    # A save that is waiting when the entry is removed must not bring the file back.
+    entry.runtime_data._schedule_save()
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert key not in hass_storage
 
-    # A save that was waiting must not bring the file back.
     frozen.tick(timedelta(minutes=2))
     async_fire_time_changed(hass)
     await hass.async_block_till_done(wait_background_tasks=True)
