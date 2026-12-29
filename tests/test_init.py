@@ -557,6 +557,30 @@ async def test_history_is_stored(
     assert stored["backfill_done"] is True
 
 
+async def test_removing_entry_deletes_stored_history(
+    hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker, hass_storage
+) -> None:
+    mock_api(aioclient_mock, [LATEST, OLDER])
+    entry = await _setup(hass)
+    key = f"{DOMAIN}.{entry.entry_id}"
+    # Unloading writes the history, so there is a file to delete.
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert key in hass_storage
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert key not in hass_storage
+
+    # A save that was waiting must not bring the file back.
+    frozen.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert key not in hass_storage
+
+
 async def test_api_failure_retries_setup(
     hass: HomeAssistant, frozen, aioclient_mock: AiohttpClientMocker
 ) -> None:

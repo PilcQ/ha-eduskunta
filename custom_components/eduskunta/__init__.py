@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_NOTIFY_EVENTS, CONF_NOTIFY_SERVICES, DOMAIN
-from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator
+from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator, history_store
 from .entity import CHAMBER
 from .frontend import async_register_card
 from .notifications import async_setup_notifications
@@ -55,3 +55,8 @@ async def _async_reload(hass: HomeAssistant, entry: EduskuntaConfigEntry) -> Non
 async def async_unload_entry(hass: HomeAssistant, entry: EduskuntaConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EduskuntaConfigEntry) -> None:
+    """Delete the stored vote history when the integration is deleted."""
+    await history_store(hass, entry.entry_id).async_remove()

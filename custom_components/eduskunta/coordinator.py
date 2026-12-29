@@ -156,6 +156,11 @@ class EduskuntaData:
         return self.votes[0] if self.votes else None
 
 
+def history_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """The file in .storage that keeps the vote history of a config entry."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
+
+
 class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
     """Poll the newest plenary votes and keep a 12-month history."""
 
@@ -170,9 +175,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = EduskuntaClient(async_get_clientsession(hass))
-        self._store: Store[dict[str, Any]] = Store(
-            hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}"
-        )
+        self._store = history_store(hass, entry.entry_id)
         self._votes: dict[str, VoteSummary] = {}
         self._profiles: dict[str, dict[str, Any]] = {}
         self._profiles_at: datetime | None = None
