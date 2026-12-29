@@ -550,6 +550,7 @@ async def test_history_is_stored(
 ) -> None:
     mock_api(aioclient_mock, [LATEST, OLDER])
     entry = await _setup(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
@@ -624,8 +625,37 @@ async def test_diagnostics(
     diag = await async_get_config_entry_diagnostics(hass, entry)
 
     assert diag["entry"]["options"]["notify_services"] == "**REDACTED**"
-    assert diag["entry"]["options"]["members"] == ["1432"]
+    assert diag["entry"]["options"]["members"] == "**REDACTED**"
+    assert diag["entry"]["followed_members"] == 1
+    assert "1432" not in json.dumps(diag)
+    entry.runtime_data.last_exception = ValueError("GET kansanedustajat/1432: HTTP 500")
+    assert "1432" not in json.dumps(await async_get_config_entry_diagnostics(hass, entry))
     assert diag["coordinator"]["last_update_success"] is True
     assert diag["data"]["votes"] == 2
     assert diag["data"]["broadcasts_live"] == 1
     assert "jukkas_phone" not in json.dumps(diag)
+
+
+@pytest.mark.parametrize("save_pending", [False, True])
+async def test_removing_entry_deletes_history(
+    hass: HomeAssistant,
+    frozen,
+    aioclient_mock: AiohttpClientMocker,
+    hass_storage,
+    save_pending: bool,
+) -> None:
+    mock_api(aioclient_mock, [LATEST, OLDER])
+    entry = await _setup(hass)
+    key = f"{DOMAIN}.{entry.entry_id}"
+    if not save_pending:
+        frozen.tick(timedelta(seconds=31))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert key in hass_storage
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    # Any timer left behind would write the file again.
+    frozen.tick(timedelta(minutes=2))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert key not in hass_storage
