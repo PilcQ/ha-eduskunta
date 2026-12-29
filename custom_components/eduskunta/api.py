@@ -44,8 +44,10 @@ class EduskuntaClient:
                     if resp.status == 429 or resp.status >= 500:
                         raise EduskuntaError(f"{method} {path}: HTTP {resp.status}")
                     if resp.status >= 400:
-                        text = await resp.text()
-                        raise EduskuntaError(f"{method} {path}: HTTP {resp.status} {text[:200]}")
+                        error_body = await resp.text()
+                        raise EduskuntaError(
+                            f"{method} {path}: HTTP {resp.status} {error_body[:200]}"
+                        )
                     if text:
                         return await resp.text()
                     return await asyncio.to_thread(json.loads, await resp.read())
