@@ -209,7 +209,9 @@ async def main() -> None:
         assert any(b["channel"] == "plenary" for b in broadcasts), "no plenary broadcasts"
         states = {s: sum(1 for b in broadcasts if b["state"] == s) for s in ("live", "upcoming")}
         # Watch pages of live broadcasts and recordings carry the player's HLS address.
-        recording = next(b for b in broadcasts if b["state"] == "recording")
+        recording = next(
+            b for b in broadcasts if b["state"] == "recording" and b["channel"] == "plenary"
+        )
         watch_page = await client.async_external_text(broadcast_url(recording, "fi")) or ""
         stream = parse_stream_url(watch_page)
         session = parse_live_session(watch_page)
