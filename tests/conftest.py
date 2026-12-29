@@ -159,6 +159,14 @@ TERMS = [
 # Slow parsing that must run in an executor thread, never in Home Assistant's event loop.
 # Add every new parser here as "module used from.function".
 PARSERS = [
+    "custom_components.eduskunta.api._decode_text",
+    "custom_components.eduskunta.api._load_json",
+    "custom_components.eduskunta.coordinator._parse_initiatives",
+    "custom_components.eduskunta.coordinator._parse_sessions",
+    "custom_components.eduskunta.coordinator._parse_speeches",
+    "custom_components.eduskunta.coordinator.parse_terms",
+    "custom_components.eduskunta.coordinator.parse_wikidata",
+    "custom_components.eduskunta.coordinator.summarize",
     "custom_components.eduskunta.coordinator.member_contacts",
     "custom_components.eduskunta.coordinator.parse_agenda",
     "custom_components.eduskunta.coordinator.parse_broadcasts",

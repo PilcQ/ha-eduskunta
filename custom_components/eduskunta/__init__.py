@@ -5,8 +5,14 @@ from __future__ import annotations
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 
-from .const import CONF_NOTIFY_EVENTS, CONF_NOTIFY_SERVICES, DOMAIN
+from .const import (
+    CONF_NOTIFY_EVENTS,
+    CONF_NOTIFY_SERVICES,
+    DOMAIN,
+    STORAGE_VERSION,
+)
 from .coordinator import EduskuntaConfigEntry, EduskuntaCoordinator
 from .entity import CHAMBER
 from .frontend import async_register_card
@@ -54,4 +60,12 @@ async def _async_reload(hass: HomeAssistant, entry: EduskuntaConfigEntry) -> Non
 
 async def async_unload_entry(hass: HomeAssistant, entry: EduskuntaConfigEntry) -> bool:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        # Writes a waiting save now, so it cannot recreate the file after a removal.
+        await entry.runtime_data.async_shutdown()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EduskuntaConfigEntry) -> None:
+    """Delete the stored history when the entry is removed."""
+    await Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}").async_remove()

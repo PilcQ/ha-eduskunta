@@ -22,6 +22,18 @@ class EduskuntaError(Exception):
     """The API could not be reached or answered with an error."""
 
 
+def _decode_text(raw: bytes) -> str:
+    """Text of a response; some open data files are still cp1252."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
+def _load_json(raw: bytes) -> Any:
+    return json.loads(raw)
+
+
 class EduskuntaClient:
     """Small async wrapper around the endpoints the integration uses."""
 
@@ -44,13 +56,13 @@ class EduskuntaClient:
                     if resp.status == 429 or resp.status >= 500:
                         raise EduskuntaError(f"{method} {path}: HTTP {resp.status}")
                     if resp.status >= 400:
-                        error_body = await resp.text()
+                        error_body = await asyncio.to_thread(_decode_text, await resp.read())
                         raise EduskuntaError(
                             f"{method} {path}: HTTP {resp.status} {error_body[:200]}"
                         )
                     if text:
-                        return await resp.text()
-                    return await asyncio.to_thread(json.loads, await resp.read())
+                        return await asyncio.to_thread(_decode_text, await resp.read())
+                    return await asyncio.to_thread(_load_json, await resp.read())
             except (aiohttp.ClientError, TimeoutError, EduskuntaError) as err:
                 last = err
                 if attempt == 0:
@@ -225,10 +237,7 @@ class EduskuntaClient:
                 raw = await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise EduskuntaError(f"GET {url}: {err}") from err
-        try:
-            return raw.decode("utf-8")
-        except UnicodeDecodeError:
-            return raw.decode("cp1252")
+        return await asyncio.to_thread(_decode_text, raw)
 
     async def async_sparql(self, url: str, query: str) -> dict[str, Any]:
         """Run a SPARQL query (Wikidata asks clients to name themselves)."""
@@ -242,7 +251,7 @@ class EduskuntaClient:
             ) as resp:
                 if resp.status >= 400:
                     raise EduskuntaError(f"SPARQL: HTTP {resp.status}")
-                return await asyncio.to_thread(json.loads, await resp.read())
+                return await asyncio.to_thread(_load_json, await resp.read())
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             raise EduskuntaError(f"SPARQL: {err}") from err
 

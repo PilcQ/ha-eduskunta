@@ -180,6 +180,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._term_at: datetime | None = None
         self._term_start: date = DEFAULT_TERM_START
         self._loaded = False
+        self._closed = False
         self._backfill_done = False
         self._backfill_task: asyncio.Task | None = None
         self._announce = False
@@ -241,6 +242,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
 
     async def _async_load(self) -> None:
         stored = await self._store.async_load() or {}
+        # A year of history: turn it into objects outside the event loop.
+        await self.hass.async_add_executor_job(self._restore, stored)
+
+    def _restore(self, stored: dict[str, Any]) -> None:
         for raw in stored.get("votes", []):
             try:
                 vote = VoteSummary.from_dict(raw)
@@ -295,6 +300,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._loaded = True
 
     def _schedule_save(self) -> None:
+        # A background task may still finish while the entry unloads.
+        if self._closed:
+            return
         self._store.async_delay_save(self._data_to_store, 30)
 
     def _data_to_store(self) -> dict[str, Any]:
@@ -322,6 +330,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
 
     async def async_shutdown(self) -> None:
         """Save the vote history right away when the entry unloads."""
+        self._closed = True
         self.stop_live_polling()
         await super().async_shutdown()
         if self._loaded:
@@ -563,7 +572,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             except EduskuntaError as err:
                 _LOGGER.debug("Speeches of %s not available: %s", person, err)
                 continue
-            latest = [parse_speech(r, lang) for r in raw]
+            latest = await self.hass.async_add_executor_job(_parse_speeches, raw, lang)
             old = self._speeches.get(person)
             if old is not None:
                 known = {s.get("id") for s in old.get("latest") or []}
@@ -593,8 +602,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             except EduskuntaError as err:
                 _LOGGER.debug("Initiatives of %s not available: %s", person, err)
                 continue
-            items = [parse_initiative(r, lang) for r in raw]
-            summary = summarize_initiatives(items)
+            items, summary = await self.hass.async_add_executor_job(_parse_initiatives, raw, lang)
             old = self._initiatives.get(person)
             if old is not None:
                 known = set(old.get("ids") or [])
@@ -724,7 +732,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         except EduskuntaError as err:
             _LOGGER.debug("Wikidata not available: %s", err)
             return
-        found = parse_wikidata(data)
+        found = await self.hass.async_add_executor_job(parse_wikidata, data)
         # A member missing from Wikidata gets an empty entry, so it is not asked again.
         self._wikidata = {m: found.get(m, {}) for m in self.members}
 
@@ -754,7 +762,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         if not names:
             return False
         try:
-            terms = parse_terms(await self.client.async_external_text(TERMS_URL) or "[]")
+            raw_terms = await self.client.async_external_text(TERMS_URL) or "[]"
+            terms = await self.hass.async_add_executor_job(parse_terms, raw_terms)
             result: dict[str, list[MemberLobbying]] = {p: [] for p in names}
             for term in terms[:LOBBYING_TERMS]:
                 targets = await self.client.async_external_text(TARGETS_URL.format(term=term.id))
@@ -806,7 +815,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         except EduskuntaError as err:
             _LOGGER.debug("Plenary agendas not available: %s", err)
             return
-        sessions = [s for doc in docs if (s := PlenarySession.from_api(doc))]
+        sessions = await self.hass.async_add_executor_job(_parse_sessions, docs)
         if sessions:
             self._sessions = sessions
 
@@ -815,15 +824,16 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         if total < LATEST_COUNT:
             older, _ = await self.client.async_votes(year=year - 1, count=LATEST_COUNT - total)
             raw += older
-        return self._add(raw)
+        return await self._async_add(raw)
 
-    def _add(self, raw_votes: list[dict[str, Any]]) -> list[VoteSummary]:
+    async def _async_add(self, raw_votes: list[dict[str, Any]]) -> list[VoteSummary]:
+        new = [r for r in raw_votes if r.get("id") and str(r["id"]) not in self._votes]
+        if not new:
+            return []
         added = []
-        for raw in raw_votes:
-            if not raw.get("id") or str(raw["id"]) in self._votes:
-                continue
-            vote = summarize(raw)
-            if not vote.start:
+        for vote in await self.hass.async_add_executor_job(_summarize_votes, new):
+            # The backfill may have added the same vote while this page was processed.
+            if not vote.start or vote.id in self._votes:
                 continue
             self._votes[vote.id] = vote
             added.append(vote)
@@ -857,7 +867,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     raw, total = await self.client.async_votes(
                         year=year, start=start, count=PAGE_SIZE
                     )
-                    added = self._add(raw)
+                    added = await self._async_add(raw)
                     _LOGGER.debug("Backfill %s: %s/%s, %s new", year, start, total, len(added))
                     start += PAGE_SIZE
                     oldest = min((summarize_start(r) for r in raw), default=None)
@@ -930,6 +940,25 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     **result,
                 },
             )
+
+
+def _summarize_votes(raw_votes: list[dict[str, Any]]) -> list[VoteSummary]:
+    return [summarize(raw) for raw in raw_votes]
+
+
+def _parse_speeches(raw: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:
+    return [parse_speech(r, lang) for r in raw]
+
+
+def _parse_initiatives(
+    raw: list[dict[str, Any]], lang: str
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    items = [parse_initiative(r, lang) for r in raw]
+    return items, summarize_initiatives(items)
+
+
+def _parse_sessions(docs: list[dict[str, Any]]) -> list[PlenarySession]:
+    return [s for doc in docs if (s := PlenarySession.from_api(doc))]
 
 
 def summarize_start(raw: dict[str, Any]) -> datetime | None:
