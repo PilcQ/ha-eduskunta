@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
@@ -11,7 +12,7 @@ from urllib.parse import quote
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
@@ -113,8 +114,14 @@ from .work import (
 
 _LOGGER = logging.getLogger(__name__)
 # A term's lobbying notifications are about 9 MB and the service can be slow.
-LOBBYING_TIMEOUT = aiohttp.ClientTimeout(total=180)
-LOBBYING_RETRY = timedelta(hours=1)
+LOBBYING_TIMEOUT = aiohttp.ClientTimeout(total=180, sock_connect=10, sock_read=60)
+# How soon a failed weekly download is tried again.
+WEEKLY_RETRY = timedelta(hours=1)
+# Profiles asked at the same time, and how long the first start waits for them.
+PROFILE_REQUESTS = 5
+PROFILE_WAIT = 60
+# Agendas that may fail before the rest wait for the next round.
+AGENDA_FAILURES = 3
 
 type EduskuntaConfigEntry = ConfigEntry[EduskuntaCoordinator]
 
@@ -182,7 +189,14 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._loaded = False
         self._closed = False
         self._backfill_done = False
-        self._backfill_task: asyncio.Task | None = None
+        # Where an interrupted history download continues: (year, first result).
+        self._backfill_at: tuple[int, int] | None = None
+        # Names of the background jobs running now.
+        self._jobs: set[str] = set()
+        # Something changed since the history was last saved.
+        self._changed = False
+        # Group majorities by vote id; votes don't change, so they are counted once.
+        self._majorities: dict[str, dict[str, str | None]] = {}
         self._announce = False
         self._sessions: list[PlenarySession] = []
         self._agendas_at: datetime | None = None
@@ -190,9 +204,9 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._funding: dict[str, Disclosure | None] = {}
         self._funding_election: int | None = None
         self._funding_at: datetime | None = None
+        self._funding_tried: datetime | None = None
         self._lobbying: dict[str, list[MemberLobbying]] = {}
         self._lobbying_at: datetime | None = None
-        self._lobbying_task: asyncio.Task | None = None
         self._wikidata: dict[str, dict[str, Any]] = {}
         self._wikidata_at: datetime | None = None
         self._speeches: dict[str, dict[str, Any]] = {}
@@ -206,7 +220,6 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._streams: dict[str, str | None] = {}
         self._live_session: dict[str, Any] | None = None
         self._live_unsub: Any = None
-        self._live_busy = False
         self._speeches_at: datetime | None = None
         self._initiatives: dict[str, dict[str, Any]] = {}
         self._initiatives_at: datetime | None = None
@@ -252,6 +265,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             except TypeError:
                 continue
             self._votes[vote.id] = vote
+            self._majorities[vote.id] = vote.majority()
         self._backfill_done = bool(stored.get("backfill_done"))
         for raw in stored.get("roll_calls", []):
             try:
@@ -280,7 +294,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 self._lobbying_at = datetime.fromisoformat(lobbying["at"])
         except (KeyError, TypeError, ValueError):
             self._lobbying = {}
-        for key in ("speeches", "initiatives"):
+        for key in ("speeches", "initiatives", "profiles", "term_counts"):
             value = stored.get(key)
             if isinstance(value, dict):
                 setattr(self, f"_{key}", value)
@@ -300,9 +314,11 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         self._loaded = True
 
     def _schedule_save(self) -> None:
-        # A background task may still finish while the entry unloads.
-        if self._closed:
+        # A background task may still finish while the entry unloads. The file is several
+        # megabytes, so it is written only when there is something new in it.
+        if self._closed or not self._changed:
             return
+        self._changed = False
         self._store.async_delay_save(self._data_to_store, 30)
 
     def _data_to_store(self) -> dict[str, Any]:
@@ -316,6 +332,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 "at": self._funding_at.isoformat() if self._funding_at else None,
                 "members": {p: d.to_dict() if d else None for p, d in self._funding.items()},
             },
+            "profiles": self._profiles,
+            "term_counts": self._term_counts,
             "speeches": self._speeches,
             "initiatives": self._initiatives,
             "wikidata": {
@@ -347,80 +365,38 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     del self._votes[vote_id]
             except ValueError:
                 del self._votes[vote_id]
+        if len(self._votes) < len(self._majorities):
+            self._majorities = {k: v for k, v in self._majorities.items() if k in self._votes}
+            self._changed = True
 
     # --- updates -------------------------------------------------------------
 
     async def _async_update_data(self) -> EduskuntaData:
+        """Check the newest votes; everything else is fetched in the background.
+
+        Only the votes can delay an update (and the profiles of new members the first
+        start, for the device names), so a slow service never holds up the votes or the
+        start of Home Assistant.
+        """
         if not self._loaded:
             await self._async_load()
-        now = dt_util.now()
+        new: list[VoteSummary] = []
+        reachable = True
         try:
-            new = await self._async_fetch_latest(now.year)
-            if self._profiles_at is None or now - self._profiles_at > PROFILE_INTERVAL:
-                await self._async_fetch_profiles()
-                self._profiles_at = now
-            missing = [m for m in self.members if m not in self._term_counts]
-            if missing or self._term_at is None or now - self._term_at > TERM_STATS_INTERVAL:
-                await self._async_fetch_term_counts(None if self._term_at is None else missing)
-                self._term_at = now
-            if self._agendas_at is None or now - self._agendas_at > AGENDA_INTERVAL:
-                await self._async_fetch_agendas(now.date())
-                await self._async_fetch_roll_calls()
-                await self._async_fetch_meetings(now.date())
-                self._agendas_at = now
-            if self._speakers_at is None or now - self._speakers_at > SPEAKER_INTERVAL:
-                self._speakers_at = now
-                await self._async_fetch_speakers(now.date())
-            if (
-                self._speeches_at is None
-                or now - self._speeches_at > SPEECH_INTERVAL
-                or any(m not in self._speeches for m in self.members)
-            ):
-                self._speeches_at = now
-                await self._async_fetch_speeches()
-            if (
-                self._initiatives_at is None
-                or now - self._initiatives_at > INITIATIVE_INTERVAL
-                or any(m not in self._initiatives for m in self.members)
-            ):
-                self._initiatives_at = now
-                await self._async_fetch_initiatives()
-            if (
-                self._funding_at is None
-                or now - self._funding_at > FUNDING_INTERVAL
-                or any(m not in self._funding and m in self._profiles for m in self.members)
-            ):
-                await self._async_fetch_funding()
-                self._funding_at = now
-            if (
-                self._wikidata_at is None
-                or now - self._wikidata_at > WIKIDATA_INTERVAL
-                or (
-                    now - self._wikidata_at > LOBBYING_RETRY
-                    and any(m not in self._wikidata for m in self.members)
-                )
-            ):
-                self._wikidata_at = now
-                await self._async_fetch_wikidata()
-            if self._lobbying_task is None and (
-                self._lobbying_at is None
-                or now - self._lobbying_at > LOBBYING_INTERVAL
-                or (
-                    now - self._lobbying_at > LOBBYING_RETRY
-                    and any(m not in self._lobbying and m in self._profiles for m in self.members)
-                )
-            ):
-                self._lobbying_at = now
-                self._lobbying_task = self.config_entry.async_create_background_task(
-                    self.hass, self._async_fetch_lobbying(), f"{DOMAIN} lobbying"
-                )
-        except EduskuntaError as err:
+            new = await self._async_fetch_latest(dt_util.now().year)
+        except (EduskuntaError, AttributeError, KeyError, TypeError, ValueError) as err:
             if not self._votes:
                 raise UpdateFailed(f"Eduskunta API unavailable: {err}") from err
             _LOGGER.warning("Eduskunta API update failed, keeping old data: %s", err)
-            new = []
+            reachable = False
+        else:
+            if self.data is None and (missing := self._missing(self._profiles)):
+                try:
+                    async with asyncio.timeout(PROFILE_WAIT):
+                        await self._async_fetch_profiles(missing)
+                except TimeoutError:
+                    _LOGGER.debug("Profiles are slow, continuing in the background")
 
-        await self._async_fetch_broadcasts()
         self._prune()
         self._schedule_save()
         if self._announce:
@@ -428,22 +404,123 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                 self._fire_events(vote)
         self._announce = True
 
-        if not self._backfill_done and self._backfill_task is None:
-            self._backfill_task = self.config_entry.async_create_background_task(
-                self.hass, self._async_backfill(), f"{DOMAIN} backfill"
-            )
+        self._start_job("broadcasts", self._async_fetch_broadcasts)
+        # When the API is down, asking it for more would only mean more timeouts.
+        if reachable:
+            self._start_job("details", self._async_fetch_details)
         return self._snapshot()
+
+    def _missing(self, known: dict[str, Any]) -> list[str]:
+        """Followed members without this piece of data."""
+        return [m for m in self.members if m not in known]
+
+    def _start_job(self, name: str, job: Callable[[], Awaitable[bool]]) -> None:
+        """Run a job in the background, one of each at a time; unloading cancels it.
+
+        The job returns True when there is something new to show.
+        """
+        if self._closed or name in self._jobs:
+            return
+        self._jobs.add(name)
+
+        async def run() -> None:
+            try:
+                if await job():
+                    self._schedule_save()
+                    self._publish()
+            except Exception:
+                _LOGGER.exception("Eduskunta background job %s failed", name)
+            finally:
+                self._jobs.discard(name)
+
+        self.config_entry.async_create_background_task(self.hass, run(), f"{DOMAIN} {name}")
+
+    @callback
+    def _publish(self) -> None:
+        """Show new data between updates.
+
+        Not async_set_updated_data(): it restarts the update interval, and during a live
+        session the changing speaker would keep postponing the next check of the votes.
+        """
+        if self._closed:
+            return
+        self.data = self._snapshot()
+        self.async_update_listeners()
+
+    async def _async_fetch_details(self) -> bool:
+        """Fetch and show what is due besides the votes, one source at a time."""
+        now = dt_util.now()
+
+        def due(at: datetime | None, interval: timedelta) -> bool:
+            return at is None or now - at > interval
+
+        async def step(name: str, fetch: Awaitable[None]) -> None:
+            try:
+                await fetch
+            except EduskuntaError as err:
+                _LOGGER.debug("Eduskunta %s not available: %s", name, err)
+            except Exception:
+                # An unexpected answer of one source must not stop the others.
+                _LOGGER.exception("Eduskunta %s could not be read", name)
+            # Show each source as soon as it is there.
+            self._schedule_save()
+            self._publish()
+
+        if due(self._profiles_at, PROFILE_INTERVAL):
+            self._profiles_at = now
+            await step("profiles", self._async_fetch_profiles(self.members))
+            await step("electoral terms", self._async_fetch_term_start())
+        elif missing := self._missing(self._profiles):
+            await step("profiles", self._async_fetch_profiles(missing))
+        if due(self._term_at, TERM_STATS_INTERVAL):
+            self._term_at = now
+            await step("term statistics", self._async_fetch_term_counts(self.members))
+        elif missing := self._missing(self._term_counts):
+            await step("term statistics", self._async_fetch_term_counts(missing))
+        if due(self._agendas_at, AGENDA_INTERVAL):
+            self._agendas_at = now
+            await step("plenary agendas", self._async_fetch_agendas(now.date()))
+            await step("roll calls", self._async_fetch_roll_calls())
+            await step("meetings", self._async_fetch_meetings(now.date()))
+        if due(self._speakers_at, SPEAKER_INTERVAL):
+            self._speakers_at = now
+            await step("speakers", self._async_fetch_speakers(now.date()))
+        if due(self._speeches_at, SPEECH_INTERVAL) or self._missing(self._speeches):
+            self._speeches_at = now
+            await step("speeches", self._async_fetch_speeches())
+        if due(self._initiatives_at, INITIATIVE_INTERVAL) or self._missing(self._initiatives):
+            self._initiatives_at = now
+            await step("initiatives", self._async_fetch_initiatives())
+        if due(self._funding_tried, WEEKLY_RETRY) and (
+            due(self._funding_at, FUNDING_INTERVAL)
+            or any(m in self._profiles for m in self._missing(self._funding))
+        ):
+            await step("campaign funding", self._async_fetch_funding())
+        if due(self._wikidata_at, WIKIDATA_INTERVAL) or (
+            due(self._wikidata_at, WEEKLY_RETRY) and self._missing(self._wikidata)
+        ):
+            self._wikidata_at = now
+            await step("Wikidata", self._async_fetch_wikidata())
+        # The big downloads come last, so the other data is there first.
+        if due(self._lobbying_at, LOBBYING_INTERVAL) or (
+            due(self._lobbying_at, WEEKLY_RETRY)
+            and any(m in self._profiles for m in self._missing(self._lobbying))
+        ):
+            self._lobbying_at = now
+            self._start_job("lobbying", self._async_fetch_lobbying)
+        if not self._backfill_done:
+            self._start_job("backfill", self._async_backfill)
+        return False
 
     def _snapshot(self) -> EduskuntaData:
         votes = newest_first(self._votes.values())
-        majorities = {v.id: v.majority() for v in votes}
         return EduskuntaData(
             votes=votes,
             profiles=dict(self._profiles),
             term_counts=dict(self._term_counts),
             term_start=self._term_start,
             backfill_done=self._backfill_done,
-            stats={p: member_stats(votes, p, majorities) for p in self.members},
+            stats={p: member_stats(votes, p, self._majorities) for p in self.members},
             chamber_attendance=chamber_attendance(votes),
             sessions=list(self._sessions),
             funding={p: self._funding.get(p) for p in self.members},
@@ -466,6 +543,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
 
     async def _async_fetch_funding(self) -> None:
         """Download the campaign funding disclosures of the latest election."""
+        self._funding_tried = dt_util.now()
         for year in FUNDING_ELECTIONS:
             base = FUNDING_BASE.format(year=year)
             try:
@@ -503,6 +581,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     )
             self._funding = funding
             self._funding_election = year
+            self._funding_at = self._funding_tried
+            self._changed = True
             return
 
     async def _async_fetch_meetings(self, today: date) -> None:
@@ -515,6 +595,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             _LOGGER.debug("Meeting agendas not available: %s", err)
             return
         meetings = []
+        failures = 0
         for doc in docs:
             if doc.get("kielikoodi", "fi") != "fi":
                 continue
@@ -522,17 +603,20 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if not meeting or not meeting["doc_id"]:
                 continue
             cached = self._agenda_items.get(meeting["doc_id"])
-            if cached is None or cached.get("published") != meeting["published"]:
+            outdated = cached is None or cached.get("published") != meeting["published"]
+            if outdated and failures < AGENDA_FAILURES:
                 try:
                     page = await self.client.async_document_html(meeting["doc_id"])
                 except EduskuntaError as err:
                     _LOGGER.debug("Agenda %s not available: %s", meeting["id"], err)
-                    page = ""
-                items = await self.hass.async_add_executor_job(parse_agenda, page)
-                cached = {"published": meeting["published"], "items": items}
-                self._agenda_items[meeting["doc_id"]] = cached
-            meeting["item_count"] = len(cached["items"])
-            meeting["items"] = cached["items"][: 30 if meeting["plenary"] else ITEMS_KEPT]
+                    failures += 1
+                else:
+                    items = await self.hass.async_add_executor_job(parse_agenda, page)
+                    cached = {"published": meeting["published"], "items": items}
+                    self._agenda_items[meeting["doc_id"]] = cached
+            items = cached["items"] if cached else []
+            meeting["item_count"] = len(items)
+            meeting["items"] = items[: 30 if meeting["plenary"] else ITEMS_KEPT]
             meetings.append(meeting)
         meetings.sort(key=lambda m: (m["date"], m["time"] or "", not m["plenary"], m["body"]))
         keep = {m["doc_id"] for m in meetings}
@@ -585,7 +669,10 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                             EVENT_MEMBER_SPEECH,
                             {"member_id": person, "member": self.member_name(person), **speech},
                         )
-            self._speeches[person] = {"term": term, "year": year, "latest": latest}
+            result = {"term": term, "year": year, "latest": latest}
+            if result != old:
+                self._speeches[person] = result
+                self._changed = True
 
     async def _async_fetch_initiatives(self) -> None:
         """Initiatives and questions this term where a followed member signed first."""
@@ -613,18 +700,22 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                             {"member_id": person, "member": self.member_name(person), **item},
                         )
             summary["ids"] = [i["id"] for i in items if i["id"]]
-            self._initiatives[person] = summary
+            if summary != old:
+                self._initiatives[person] = summary
+                self._changed = True
 
-    async def _async_fetch_broadcasts(self) -> None:
+    async def _async_fetch_broadcasts(self) -> bool:
         """Live and upcoming broadcasts; fires an event when one goes live."""
+        # Not announced on startup: the speech may have begun long before Home Assistant did.
+        startup = self._broadcasts is None
         try:
             page = await self.client.async_external_text(BROADCAST_PAGE)
         except EduskuntaError as err:
             _LOGGER.debug("Broadcast page not available: %s", err)
-            return
+            return False
         events = await self.hass.async_add_executor_job(parse_broadcasts, page or "")
         if not events:
-            return
+            return False
         # Streams of live broadcasts and of the newest plenary recording (for the TV card).
         recording = next(
             (e for e in events if e["state"] == RECORDING and e["channel"] == "plenary"), None
@@ -656,14 +747,16 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             self.stop_live_polling()
             self._live_session = None
         else:
-            await self._async_fetch_live_session()
-            if self._live_unsub is None:
+            await self._async_fetch_live_session(announce=not startup)
+            # The entry may have been unloaded meanwhile; a timer started now would stay on.
+            if self._live_unsub is None and not self._closed:
                 self._live_unsub = async_track_time_interval(
                     self.hass,
                     self._async_live_tick,
                     LIVE_SPEAKER_INTERVAL,
                     cancel_on_shutdown=True,
                 )
+        return True
 
     def _live_plenary(self) -> dict[str, Any] | None:
         return next(
@@ -676,20 +769,20 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             self._live_unsub()
             self._live_unsub = None
 
-    async def _async_live_tick(self, _now: datetime) -> None:
-        if self._live_busy:
-            return
-        before = self._live_session
-        await self._async_fetch_live_session()
-        if self._live_session != before and self.data is not None:
-            self.async_set_updated_data(self._snapshot())
+    @callback
+    def _async_live_tick(self, _now: datetime) -> None:
+        self._start_job("live", self._async_update_live_session)
 
-    async def _async_fetch_live_session(self) -> None:
+    async def _async_update_live_session(self) -> bool:
+        before = self._live_session
+        await self._async_fetch_live_session(announce=True)
+        return self._live_session != before
+
+    async def _async_fetch_live_session(self, *, announce: bool) -> None:
         """The current speaker and item of a live plenary session."""
         plenary = self._live_plenary()
         if plenary is None:
             return
-        self._live_busy = True
         try:
             page = await self.client.async_external_text(broadcast_url(plenary, "fi"))
             session = await self.hass.async_add_executor_job(
@@ -698,15 +791,12 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         except EduskuntaError as err:
             _LOGGER.debug("Live session not available: %s", err)
             return
-        finally:
-            self._live_busy = False
         if session is None:
             return
         old = (self._live_session or {}).get("speaker") or {}
         new = session.get("speaker") or {}
-        # Not announced on startup: the speech may have begun long before Home Assistant did.
         if (
-            self._announce
+            announce
             and new
             and new.get("member_id") in self.members
             and (new.get("member_id"), new.get("started"))
@@ -735,6 +825,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
         found = await self.hass.async_add_executor_job(parse_wikidata, data)
         # A member missing from Wikidata gets an empty entry, so it is not asked again.
         self._wikidata = {m: found.get(m, {}) for m in self.members}
+        self._changed = True
 
     def _member_names(self) -> dict[str, list[str]]:
         names: dict[str, list[str]] = {}
@@ -748,16 +839,8 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             names[person] = list(dict.fromkeys(f"{f} {last}" for f in options if f))
         return names
 
-    async def _async_fetch_lobbying(self) -> None:
+    async def _async_fetch_lobbying(self) -> bool:
         """Download the latest lobbying terms and keep each member's contacts."""
-        try:
-            if await self._async_lobbying():
-                self._schedule_save()
-                self.async_set_updated_data(self._snapshot())
-        finally:
-            self._lobbying_task = None
-
-    async def _async_lobbying(self) -> bool:
         names = self._member_names()
         if not names:
             return False
@@ -784,6 +867,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             _LOGGER.debug("Lobbying contacts not available: %s", err)
             return False
         self._lobbying.update(result)
+        self._changed = True
         return True
 
     async def _async_fetch_roll_calls(self) -> None:
@@ -804,6 +888,7 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     doc.get("nimeketeksti") or "",
                     page,
                 )
+                self._changed = True
         except (EduskuntaError, ValueError) as err:
             _LOGGER.debug("Roll calls not available: %s", err)
         newest = sorted(self._roll_calls.values(), key=lambda r: (r.day, r.title), reverse=True)
@@ -836,34 +921,47 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
             if not vote.start or vote.id in self._votes:
                 continue
             self._votes[vote.id] = vote
+            self._majorities[vote.id] = vote.majority()
+            self._changed = True
             added.append(vote)
         return added
 
-    async def _async_fetch_profiles(self) -> None:
-        for person in self.members:
-            profile = await self.client.async_member(person)
-            if profile:
+    async def _async_fetch_profiles(self, members: list[str]) -> None:
+        """Profiles, a few at a time; a member whose profile fails keeps the old one."""
+        slots = asyncio.Semaphore(PROFILE_REQUESTS)
+
+        async def one(person: str) -> None:
+            async with slots:
+                try:
+                    profile = await self.client.async_member(person)
+                except EduskuntaError as err:
+                    _LOGGER.debug("Profile of %s not available: %s", person, err)
+                    return
+            if profile and profile != self._profiles.get(person):
                 self._profiles[person] = profile
-        try:
-            if start := await self.client.async_term_start():
-                self._term_start = start
-        except EduskuntaError as err:
-            _LOGGER.debug("Electoral terms not available: %s", err)
+                self._changed = True
 
-    async def _async_fetch_term_counts(self, only: list[str] | None) -> None:
-        for person in only if only is not None else self.members:
-            self._term_counts[person] = await self.client.async_ballot_counts(
-                person, self._term_start
-            )
+        await asyncio.gather(*(one(person) for person in members))
 
-    async def _async_backfill(self) -> None:
+    async def _async_fetch_term_start(self) -> None:
+        if start := await self.client.async_term_start():
+            self._term_start = start
+
+    async def _async_fetch_term_counts(self, members: list[str]) -> None:
+        for person in members:
+            counts = await self.client.async_ballot_counts(person, self._term_start)
+            if counts != self._term_counts.get(person):
+                self._term_counts[person] = counts
+                self._changed = True
+
+    async def _async_backfill(self) -> bool:
         """Download the last 12 months of votes once, page by page, in the background."""
         cutoff = dt_util.now() - WINDOW
-        year = dt_util.now().year
+        year, start = self._backfill_at or (dt_util.now().year, 0)
         try:
             while year >= cutoff.year:
-                start = 0
                 while True:
+                    self._backfill_at = (year, start)
                     raw, total = await self.client.async_votes(
                         year=year, start=start, count=PAGE_SIZE
                     )
@@ -873,16 +971,16 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
                     oldest = min((summarize_start(r) for r in raw), default=None)
                     if not raw or start >= total or (oldest and oldest < cutoff):
                         break
+                    # Keeps the rate limit free for the normal updates; nothing waits for this.
                     await asyncio.sleep(BACKFILL_PAUSE)
-                year -= 1
+                year, start = year - 1, 0
         except EduskuntaError as err:
-            _LOGGER.warning("Eduskunta history download paused, retrying later: %s", err)
-            self._backfill_task = None
-            return
+            _LOGGER.warning("Eduskunta history download paused, continuing later: %s", err)
+            return False
         self._backfill_done = True
+        self._changed = True
         self._prune()
-        self._schedule_save()
-        self.async_set_updated_data(self._snapshot())
+        return True
 
     # --- events --------------------------------------------------------------
 
@@ -943,7 +1041,14 @@ class EduskuntaCoordinator(DataUpdateCoordinator[EduskuntaData]):
 
 
 def _summarize_votes(raw_votes: list[dict[str, Any]]) -> list[VoteSummary]:
-    return [summarize(raw) for raw in raw_votes]
+    votes = []
+    for raw in raw_votes:
+        try:
+            votes.append(summarize(raw))
+        except (AttributeError, KeyError, TypeError, ValueError) as err:
+            # One malformed vote must not stop the others.
+            _LOGGER.debug("Vote %s skipped: %r", raw.get("id"), err)
+    return votes
 
 
 def _parse_speeches(raw: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:

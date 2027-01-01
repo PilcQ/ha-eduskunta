@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -126,7 +126,8 @@ class VoteSummary:
         return ballot != expected
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # Not asdict(): its deep copy of a year of votes would block the event loop.
+        return {name: getattr(self, name) for name in self.__dataclass_fields__}
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> VoteSummary:
