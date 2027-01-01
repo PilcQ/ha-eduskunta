@@ -139,7 +139,7 @@ Messages are in Finnish, Swedish or English like your Home Assistant, and tappin
 
 **How deviations are counted:** for each vote, the group majority is the most common of Yes / No / Blank among the group's members who voted. A vote counts when the MP voted and the group had a clear majority (no tie, at least two members voting). Votes where the MP was absent are left out.
 
-Votes are checked every 10 minutes, profiles twice a day and the term statistics every 3 hours.
+Votes are checked every 10 minutes, profiles twice a day and the term statistics every 3 hours. Only the vote check is part of the update itself: everything else is fetched in the background, so a slow or unreachable service doesn't hold up the votes or the start of Home Assistant, and the old data stays until new data arrives. Right after a start some sensors can therefore be *unknown* for a moment.
 
 ## Dashboard cards
 

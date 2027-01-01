@@ -13,12 +13,6 @@ URL = f"{BASE}/reference-data/kansanedustajat"
 MEMBERS_JSON = '[{"tunnus": "1", "nimi": "Anna", "sukunimi": "Aalto", "aktiivinen": true}]'
 
 
-@pytest.fixture(autouse=True)
-def no_retry_delay(monkeypatch):
-    """Retry without waiting."""
-    monkeypatch.setattr("custom_components.eduskunta.api.RETRY_DELAY", 0)
-
-
 def mock_answers(aioclient_mock, *answers: tuple[int, str]) -> None:
     """Answer successive requests with the given (status, body) pairs."""
     queue = iter(answers)

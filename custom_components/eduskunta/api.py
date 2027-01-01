@@ -14,8 +14,8 @@ from .const import API_BALLOT, API_BASE, BALLOTS
 
 _LOGGER = logging.getLogger(__name__)
 
-TIMEOUT = aiohttp.ClientTimeout(total=60)
-RETRY_DELAY = 5
+# A server that does not answer is given up quickly; a slow download may still finish.
+TIMEOUT = aiohttp.ClientTimeout(total=60, sock_connect=10, sock_read=30)
 
 
 class EduskuntaError(Exception):
@@ -34,6 +34,11 @@ def _load_json(raw: bytes) -> Any:
     return json.loads(raw)
 
 
+def _reason(err: Exception) -> str:
+    """Text of an error; a timeout has none of its own."""
+    return str(err) or type(err).__name__
+
+
 class EduskuntaClient:
     """Small async wrapper around the endpoints the integration uses."""
 
@@ -46,14 +51,19 @@ class EduskuntaClient:
     ) -> Any:
         url = f"{self._base}/{path.lstrip('/')}"
         last: Exception | None = None
-        for attempt in range(2):
+        # One retry, at once: a dropped connection often works again. A timeout or a rate
+        # limit would only be made worse, so those wait for the next update.
+        for _ in range(2):
             try:
                 async with self._session.request(
                     method, url, json=body, timeout=TIMEOUT, headers={"Accept": "application/json"}
                 ) as resp:
                     if resp.status == 404:
                         return None
-                    if resp.status == 429 or resp.status >= 500:
+                    if resp.status == 429:
+                        last = EduskuntaError(f"{method} {path}: HTTP 429")
+                        break
+                    if resp.status >= 500:
                         raise EduskuntaError(f"{method} {path}: HTTP {resp.status}")
                     if resp.status >= 400:
                         error_body = await asyncio.to_thread(_decode_text, await resp.read())
@@ -63,12 +73,12 @@ class EduskuntaClient:
                     if text:
                         return await asyncio.to_thread(_decode_text, await resp.read())
                     return await asyncio.to_thread(_load_json, await resp.read())
-            except (aiohttp.ClientError, TimeoutError, EduskuntaError) as err:
+            except (aiohttp.ClientError, TimeoutError, ValueError, EduskuntaError) as err:
                 last = err
-                if attempt == 0:
-                    _LOGGER.debug("Retrying %s %s after %s", method, path, err)
-                    await asyncio.sleep(RETRY_DELAY)
-        raise EduskuntaError(str(last)) from last
+                _LOGGER.debug("%s %s failed: %s", method, path, _reason(err))
+                if isinstance(err, TimeoutError):
+                    break
+        raise EduskuntaError(_reason(last)) from last
 
     async def async_active_members(self) -> list[dict[str, str]]:
         """Current members of parliament: [{"id", "first_name", "last_name"}], sorted by name."""
@@ -236,7 +246,7 @@ class EduskuntaClient:
                     raise EduskuntaError(f"GET {url}: HTTP {resp.status}")
                 raw = await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise EduskuntaError(f"GET {url}: {err}") from err
+            raise EduskuntaError(f"GET {url}: {_reason(err)}") from err
         return await asyncio.to_thread(_decode_text, raw)
 
     async def async_sparql(self, url: str, query: str) -> dict[str, Any]:
@@ -253,7 +263,7 @@ class EduskuntaClient:
                     raise EduskuntaError(f"SPARQL: HTTP {resp.status}")
                 return await asyncio.to_thread(_load_json, await resp.read())
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            raise EduskuntaError(f"SPARQL: {err}") from err
+            raise EduskuntaError(f"SPARQL: {_reason(err)}") from err
 
     async def async_count(self, expression: dict[str, Any]) -> int:
         data = await self._request(
