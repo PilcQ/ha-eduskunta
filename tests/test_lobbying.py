@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from custom_components.eduskunta.lobbying import (
@@ -21,6 +22,13 @@ def test_terms_skip_drafts_newest_first():
     assert [t.id for t in terms] == [5, 4]
     assert terms[0].start == "2026-01-01"
     assert terms[0].end == "2026-06-30"
+
+
+def test_open_term_is_not_shown_before_it_is_published():
+    """On 1 January the newest term opens for reports, still empty."""
+    terms = json.loads(TERMS)
+    terms[0]["status"] = "open"
+    assert [t.id for t in parse_terms(terms)] == [5, 4]
 
 
 def test_contacts_matched_by_name_and_title():

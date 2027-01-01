@@ -53,7 +53,11 @@ class Term:
 
 
 def parse_terms(raw: str | list[dict[str, Any]]) -> list[Term]:
-    """Published terms (not drafts), newest first."""
+    """Published terms, newest first.
+
+    A term stays open for about two months after it ends, while the reports come in.
+    Until it is closed it has few or no contacts, which would look like a real zero.
+    """
     items = json.loads(raw) if isinstance(raw, str) else raw
     terms = [
         Term(
@@ -63,7 +67,7 @@ def parse_terms(raw: str | list[dict[str, Any]]) -> list[Term]:
             status=str(t.get("status") or ""),
         )
         for t in items or []
-        if t.get("id") is not None and t.get("status") != "draft"
+        if t.get("id") is not None and t.get("status") == "closed"
     ]
     return sorted(terms, key=lambda t: t.start, reverse=True)
 
