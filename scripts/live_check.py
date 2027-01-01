@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import date, datetime, timedelta
+import json
 from pathlib import Path
 import sys
 
@@ -116,7 +117,10 @@ async def main() -> None:
         assert matched >= 180, f"only {matched} members matched to a funding disclosure"
         print(f"Funding 2023: {len(disclosures)} disclosures, {matched}/{len(members)} matched")
 
-        terms = parse_terms(await client.async_external_text(TERMS_URL) or "[]")
+        raw_terms = await client.async_external_text(TERMS_URL) or "[]"
+        newest_terms = [(t.get("id"), t.get("status")) for t in json.loads(raw_terms)]
+        print(f"Lobbying terms (id, status): {newest_terms}")
+        terms = parse_terms(raw_terms)
         assert terms, "no published lobbying terms"
         lobby_term = terms[0]
         contacts = member_contacts(
